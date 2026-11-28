@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articleKey, buildFeed, excerpt } from "../src/feed";
+import { articleKey, buildFeed, excerpt, FEED_POST_LIMIT } from "../src/feed";
 import { LinkedInClient } from "../src/linkedin";
 import { LinkedInHandler as app } from "../src/linkedin-handler";
 import { readFeed, Store, type PostRecord } from "../src/store";
@@ -88,10 +88,13 @@ describe("buildFeed", () => {
 		]);
 	});
 
-	it("caps posts at three, newest first", () => {
-		const records = ["01", "05", "03", "04", "02"].map((d) => record({ urn: d, text: d, createdAt: `2026-11-${d}T00:00:00Z` }));
+	it("caps posts at nine, newest first, and records the limit", () => {
+		const days = ["01", "05", "03", "11", "04", "02", "10", "07", "06", "09", "08", "12"];
+		const records = days.map((d) => record({ urn: d, text: d, createdAt: `2026-11-${d}T00:00:00Z` }));
 		const feed = buildFeed({ records, history: [], site: { articles: [], hidden: [] }, now: NOW });
-		expect(feed.posts.map((p) => p.excerpt)).toEqual(["05", "04", "03"]);
+		expect(FEED_POST_LIMIT).toBe(9);
+		expect(feed.posts.map((p) => p.excerpt)).toEqual(["12", "11", "10", "09", "08", "07", "06", "05", "04"]);
+		expect(feed.postLimit).toBe(FEED_POST_LIMIT);
 	});
 });
 
@@ -168,5 +171,16 @@ describe("GET /feed.json", () => {
 		expect(res.status).toBe(200);
 		expect(res.headers.get("cache-control")).toBe("public, max-age=300");
 		expect(((await res.json()) as { posts: unknown[] }).posts).toHaveLength(1);
+	});
+
+	it("rebuilds, once, a feed stored with an older post limit", async () => {
+		const { ctx, kv } = setup();
+		for (const text of ["One", "Two", "Three", "Four"]) await post(ctx, { text });
+		// What v1.3.0 stored: three posts and no postLimit.
+		const stored = (await readFeed(kv, "abc"))!;
+		await kv.put("feed:abc", JSON.stringify({ updatedAt: stored.updatedAt, articles: [], posts: stored.posts.slice(0, 3) }));
+		const res = await app.fetch(new Request("https://p.example/feed.json"), env(kv, "abc"));
+		expect(((await res.json()) as { posts: unknown[] }).posts).toHaveLength(4);
+		expect((await readFeed(kv, "abc"))?.postLimit).toBe(FEED_POST_LIMIT);
 	});
 });

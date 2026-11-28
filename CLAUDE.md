@@ -3,7 +3,7 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.3.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Version 1.3.1; copyright Arooj Qureshi. Not affiliated with LinkedIn.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -60,11 +60,13 @@ at the last update.
 
 ## Public website feed (v1.3.0, 2026-11-27)
 
-`/feed.json` lists the feed member's newest 3 **Public** postline posts and up to 6 LinkedIn
+`/feed.json` lists the feed member's newest 9 **Public** postline posts (3 before v1.3.1) and up to 6 LinkedIn
 articles (hand-added with `add_website_article`, linked from a public post, or in the imported
 history). It is rebuilt on every change and stored as one KV value, so serving it never uses
 KV list calls. Never put connections-only posts, or edited posts of unknown visibility, in it.
 LinkedIn articles still can't be published through the API; the feed only lists their links.
+The stored feed records the `postLimit` it was built with; `/feed.json` rebuilds a stored feed
+with a different limit once, so changing `FEED_POST_LIMIT` takes effect on the next request.
 
 ## Keeping this file current
 

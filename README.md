@@ -182,7 +182,7 @@ Turn on a public feed and your own website can show your latest LinkedIn article
 { "updatedAt": "…", "articles": [{ "url", "title", "summary", "date", "label" }], "posts": [{ "url", "date", "excerpt", "kind" }] }
 ```
 
-- **posts**: your newest 3 posts made through postline with **Public** visibility. Connections-only posts are never included.
+- **posts**: your newest 9 posts made through postline with **Public** visibility. Connections-only posts are never included.
 - **articles**: up to 6 LinkedIn articles, newest first: ones you add with `add_website_article`, ones a public postline post links to, and ones in your imported history.
 
 LinkedIn's API can't publish or read articles, so an article you write in LinkedIn's editor reaches the feed when a postline post links to it, when you import your history, or when you ask Claude to add it. The feed is rebuilt when something changes and stored as one KV value, so serving it costs one KV read. It covers only that one member and holds nothing that isn't already public on LinkedIn. Leave the secret unset and `/feed.json` returns 404.

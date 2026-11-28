@@ -2,6 +2,12 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] — 2026-11-28
+
+### Changed
+- The public website feed lists the newest 9 Public posts (was 3), so a website can show a full posts section, not just a strip.
+- The stored feed records the post limit it was built with, and `/feed.json` rebuilds a feed stored by an older version once, so the change shows without waiting for the next post.
+
 ## [1.3.0] — 2026-11-27
 
 ### Added
