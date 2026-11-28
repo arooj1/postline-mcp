@@ -19,6 +19,7 @@ import {
 	renderPdfUploadExpired,
 	renderPdfUploadPage,
 } from "./import-page";
+import { FEED_POST_LIMIT } from "./feed";
 import { LinkedInClient } from "./linkedin";
 import {
 	consumeImportTicket,
@@ -188,8 +189,12 @@ app.get("/callback", async (c) => {
 app.get("/feed.json", async (c) => {
 	const memberId = c.env.PUBLIC_FEED_MEMBER_ID?.trim();
 	if (!memberId) return c.json({ error: "Not found." }, 404);
-	const feed = (await readFeed(c.env.OAUTH_KV, memberId)) ?? { updatedAt: null, articles: [], posts: [] };
-	return c.json(feed, 200, {
+	let feed = await readFeed(c.env.OAUTH_KV, memberId);
+	// A feed stored by an older version (built with a different post limit) is rebuilt once.
+	if (feed && feed.postLimit !== FEED_POST_LIMIT) {
+		feed = (await new Store(c.env.OAUTH_KV, memberId, { publicFeedMemberId: memberId }).refreshFeed()) ?? feed;
+	}
+	return c.json(feed ?? { updatedAt: null, articles: [], posts: [] }, 200, {
 		"Cache-Control": "public, max-age=300",
 		"Access-Control-Allow-Origin": "*",
 		"X-Content-Type-Options": "nosniff",

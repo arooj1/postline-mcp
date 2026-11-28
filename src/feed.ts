@@ -17,7 +17,7 @@ import type { ImportedPost } from "./importer";
 import type { PostRecord } from "./store";
 
 export const FEED_ARTICLE_LIMIT = 6;
-export const FEED_POST_LIMIT = 3;
+export const FEED_POST_LIMIT = 9;
 const EXCERPT_CHARS = 220;
 export const DEFAULT_ARTICLE_LABEL = "ARTICLE";
 
@@ -55,6 +55,8 @@ export interface FeedPost {
 
 export interface Feed {
 	updatedAt: string;
+	/** FEED_POST_LIMIT the feed was built with. A stored feed with a different value is rebuilt when served. */
+	postLimit?: number;
 	articles: FeedArticle[];
 	posts: FeedPost[];
 }
@@ -128,5 +130,5 @@ export function buildFeed(input: {
 		excerpt: excerpt(r.text),
 		kind: r.kind,
 	}));
-	return { updatedAt: input.now.toISOString(), articles, posts };
+	return { updatedAt: input.now.toISOString(), postLimit: FEED_POST_LIMIT, articles, posts };
 }

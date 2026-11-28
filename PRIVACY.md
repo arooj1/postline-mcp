@@ -16,7 +16,7 @@ When you connect your LinkedIn account, your copy of postline-mcp receives:
 
 ## The optional public website feed
 
-If the person running a copy sets `PUBLIC_FEED_MEMBER_ID`, that copy publishes a public JSON feed at `/feed.json` for that one member, so their own website can show their latest posts and articles. It contains only what is already public on LinkedIn: the link, date and first ~220 characters of their newest 3 **Public** posts made through postline, and the link, title, date and a short summary of their LinkedIn articles. Connections-only posts are never included. It is off unless that setting is made, and covers no one else. Remove an article with the `remove_website_article` tool, or unset the setting to turn the feed off.
+If the person running a copy sets `PUBLIC_FEED_MEMBER_ID`, that copy publishes a public JSON feed at `/feed.json` for that one member, so their own website can show their latest posts and articles. It contains only what is already public on LinkedIn: the link, date and first ~220 characters of their newest 9 **Public** posts made through postline, and the link, title, date and a short summary of their LinkedIn articles. Connections-only posts are never included. It is off unless that setting is made, and covers no one else. Remove an article with the `remove_website_article` tool, or unset the setting to turn the feed off.
 
 ## Where it is stored
 
