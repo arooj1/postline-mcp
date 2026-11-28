@@ -65,6 +65,8 @@ articles (hand-added with `add_website_article`, linked from a public post, or i
 history). It is rebuilt on every change and stored as one KV value, so serving it never uses
 KV list calls. Never put connections-only posts, or edited posts of unknown visibility, in it.
 LinkedIn articles still can't be published through the API; the feed only lists their links.
+Live for the owner since 2026-11-28 (the `PUBLIC_FEED_MEMBER_ID` repo secret was missing until then,
+so `/feed.json` returned 404). If no feed is stored, the first request builds one.
 The stored feed records the `postLimit` it was built with; `/feed.json` rebuilds a stored feed
 with a different limit once, so changing `FEED_POST_LIMIT` takes effect on the next request.
 
