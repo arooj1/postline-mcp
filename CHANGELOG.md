@@ -5,6 +5,7 @@ All notable changes to postline-mcp. The format follows [Keep a Changelog](https
 ## [1.3.1] — 2026-11-28
 
 ### Changed
+- `/feed.json` builds the feed on the first request when none is stored, so posts made before the feed was turned on show right away.
 - The public website feed lists the newest 9 Public posts (was 3), so a website can show a full posts section, not just a strip.
 - The stored feed records the post limit it was built with, and `/feed.json` rebuilds a feed stored by an older version once, so the change shows without waiting for the next post.
 

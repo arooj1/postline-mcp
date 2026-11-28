@@ -162,15 +162,24 @@ describe("GET /feed.json", () => {
 		expect(res.status).toBe(404);
 	});
 
-	it("serves the stored feed, cacheable, or an empty one before the first change", async () => {
+	it("serves the stored feed, cacheable, and builds one on first request", async () => {
 		const { ctx, kv } = setup();
 		let res = await app.fetch(new Request("https://p.example/feed.json"), env(kv, "abc"));
-		expect(await res.json()).toEqual({ updatedAt: null, articles: [], posts: [] });
+		expect(await res.json()).toMatchObject({ postLimit: FEED_POST_LIMIT, articles: [], posts: [] });
 		await post(ctx, { text: "Hi" });
 		res = await app.fetch(new Request("https://p.example/feed.json"), env(kv, "abc"));
 		expect(res.status).toBe(200);
 		expect(res.headers.get("cache-control")).toBe("public, max-age=300");
 		expect(((await res.json()) as { posts: unknown[] }).posts).toHaveLength(1);
+	});
+
+	it("builds the feed from existing posts when the feed is turned on after posting", async () => {
+		const { ctx, kv } = setup();
+		await post(ctx, { text: "Before" });
+		await kv.delete("feed:abc"); // as if PUBLIC_FEED_MEMBER_ID was set only now
+		const res = await app.fetch(new Request("https://p.example/feed.json"), env(kv, "abc"));
+		expect(((await res.json()) as { posts: unknown[] }).posts).toHaveLength(1);
+		expect(await readFeed(kv, "abc")).not.toBeNull();
 	});
 
 	it("rebuilds, once, a feed stored with an older post limit", async () => {

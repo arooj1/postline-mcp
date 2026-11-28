@@ -190,11 +190,13 @@ app.get("/feed.json", async (c) => {
 	const memberId = c.env.PUBLIC_FEED_MEMBER_ID?.trim();
 	if (!memberId) return c.json({ error: "Not found." }, 404);
 	let feed = await readFeed(c.env.OAUTH_KV, memberId);
-	// A feed stored by an older version (built with a different post limit) is rebuilt once.
-	if (feed && feed.postLimit !== FEED_POST_LIMIT) {
+	// Built once on the first request when none is stored yet (the feed was just turned on, so
+	// existing posts show without waiting for the next one), and rebuilt once when an older
+	// version stored it with a different post limit.
+	if (!feed || feed.postLimit !== FEED_POST_LIMIT) {
 		feed = (await new Store(c.env.OAUTH_KV, memberId, { publicFeedMemberId: memberId }).refreshFeed()) ?? feed;
 	}
-	return c.json(feed ?? { updatedAt: null, articles: [], posts: [] }, 200, {
+	return c.json(feed ?? { updatedAt: null, postLimit: FEED_POST_LIMIT, articles: [], posts: [] }, 200, {
 		"Cache-Control": "public, max-age=300",
 		"Access-Control-Allow-Origin": "*",
 		"X-Content-Type-Options": "nosniff",
