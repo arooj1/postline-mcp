@@ -6,9 +6,9 @@
 
 I wanted Claude to post on my LinkedIn. I did not want to hand it my password.
 
-So I built postline-mcp: an open-source MCP connector that makes Claude your LinkedIn ghostwriter. It drafts, publishes, edits and deletes posts on **your own** profile, using only LinkedIn's official API. A good ghostwriter writes the words. You still sign them.
+So I built postline-mcp: an open-source MCP connector that makes Claude your LinkedIn ghostwriter. It drafts, publishes, schedules, edits and deletes posts on **your own** profile, using only LinkedIn's official API, and can show your public posts on your own website. A good ghostwriter writes the words. You still sign them.
 
-> **Status:** v1.1 — deployed and working as a Claude custom connector. Text, link, image, image upload, carousel (PDF), multi-image, scheduling, edit, delete, list, comment and reaction are verified live through Claude (Nov 14, 2026, see [test results](docs/phase-0-results.md)). History import is unit-tested and awaiting its first live run.
+> **Status:** v1.4 — deployed and working as a Claude custom connector. Text, link, image, image upload, carousel (PDF), multi-image, scheduling, edit, delete, list, comment and reaction are verified live through Claude (Nov 14, 2026, see [test results](docs/phase-0-results.md)). The public website feed has been live since Nov 28, 2026. Rescheduling (new in v1.4) and history import are unit-tested and awaiting their first live run. What changed in each version is in the [changelog](CHANGELOG.md).
 >
 > Not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.
 
@@ -37,10 +37,12 @@ LinkedIn's self-serve API is a short list. Here it is in full, including the par
 | Publish 2–20 images in one post | ✅ Verified live | Same permission, `multiImage` content |
 | Upload post images from your computer (no public URL needed) | ✅ Verified live | An upload link to your own Worker, like the PDF one |
 | Schedule posts, list and cancel them | ✅ Verified live | LinkedIn's API has no scheduling, so your Worker publishes them with a cron trigger |
+| Move a scheduled post to a new time | ✅ Built | Only the time changes in your Worker's storage; the post stays exactly as you approved it |
 | Comment on / react to a post (by link) | ✅ Verified live | Same permission, via LinkedIn's `/v2` endpoints (the newer `/rest` ones are partner-only for these) |
 | Delete your own post | ✅ Verified | Same permission |
 | Edit your own post's text (in place, keeps likes and comments) | ✅ Verified | Same permission; `PARTIAL_UPDATE` on `/rest/posts` |
 | List your posts | ✅ Verified live | Posts made through postline, plus any imported history |
+| Show your public posts and LinkedIn articles on your own website | ✅ Live (optional) | Your Worker serves a small public feed, `/feed.json`, built from posts made through postline |
 | Import your post and article history and search it | ✅ Built | From LinkedIn's "Get a copy of your data" export (`Shares.csv` and `Articles/`), via a one-time upload link |
 | Read your feed, others' posts, comments, analytics | ❌ Not possible | `r_member_social` is closed by LinkedIn |
 | Post as a Company Page | ❌ Not in v1 | Requires LinkedIn partner approval |
@@ -63,7 +65,7 @@ flowchart TB
         direction TB
         index["index.ts<br/><i>front door and routing</i>"]
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
-        tools["tools.ts<br/><i>the 18 tools</i>"]
+        tools["tools.ts<br/><i>the 19 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
@@ -160,6 +162,7 @@ sequenceDiagram
 | `publish_post` | Publishes a draft, only after you approve the preview | Yes |
 | `schedule_post` | Schedules an approved draft for a set time; images and PDF are frozen as previewed | Later, at that time |
 | `list_scheduled_posts` | Lists scheduled posts, soonest first, with any error | No |
+| `reschedule_post` | Moves a scheduled post to a new time; text, images and PDF stay as approved | Later, at the new time |
 | `cancel_scheduled_post` | Cancels a scheduled post and deletes what it stored | No |
 | `create_pdf_upload_link` | One-time upload link (15 min) for a carousel PDF | No |
 | `create_image_upload_link` | Upload link (15 min, up to 20 images) for post images, so they don't need a public URL | No |
@@ -182,7 +185,7 @@ Turn on a public feed and your own website can show your latest LinkedIn article
 { "updatedAt": "…", "articles": [{ "url", "title", "summary", "date", "label" }], "posts": [{ "url", "date", "excerpt", "kind" }] }
 ```
 
-- **posts**: your newest 9 posts made through postline with **Public** visibility. Connections-only posts are never included.
+- **posts**: your newest 9 posts made through postline with **Public** visibility. A post joins the feed when it is published, so a scheduled post appears once it goes out (a rescheduled one at its new time). Connections-only posts are never included.
 - **articles**: up to 6 LinkedIn articles, newest first: ones you add with `add_website_article`, ones a public postline post links to, and ones in your imported history.
 
 LinkedIn's API can't publish or read articles, so an article you write in LinkedIn's editor reaches the feed when a postline post links to it, when you import your history, or when you ask Claude to add it. The feed is rebuilt when something changes and stored as one KV value, so serving it costs one KV read. It covers only that one member and holds nothing that isn't already public on LinkedIn. Leave the secret unset and `/feed.json` returns 404.
@@ -249,6 +252,11 @@ sequenceDiagram
     You->>C: "Yes, schedule it"
     C->>W: schedule_post(draft_id, publish_at)
     W->>KV: Save post, frozen images/PDF, encrypted token
+    opt You change your mind about the time
+        You->>C: "Move it to Thursday 8:30am"
+        C->>W: reschedule_post(scheduled_id, publish_at)
+        W->>KV: Update the time only
+    end
     Note over W: Cron trigger, every 5 minutes
     W->>KV: List due posts
     W->>L: Upload media, POST /rest/posts
@@ -260,7 +268,8 @@ sequenceDiagram
 - **You approve at scheduling time.** Nobody confirms again when it publishes, so `schedule_post` shows the exact preview and Claude is told to schedule only after you approve both the post and the time. Images and the PDF are saved as they were previewed.
 - **Times need a UTC offset** (`2026-11-17T08:30:00-05:00`), at least 10 minutes ahead and at most 90 days. Posts go out within 5 minutes of their time.
 - **Sign-in expiry:** a post can only be scheduled up to the day before your LinkedIn sign-in expires (about 60 days). Reconnect to extend it.
-- **Failures:** temporary LinkedIn errors (429, 5xx) are retried on the next two runs; anything else marks the post `FAILED` with the reason, visible in `list_scheduled_posts`. Cancel it to clear it.
+- **Changing the time:** `reschedule_post` moves a scheduled post to a new time without drafting it again. Only the time changes, within the same limits as scheduling; a carousel must still publish within the 60 days its PDF is kept. A post that is due or being published can't be moved. If you reconnected since scheduling, the post takes the newer sign-in.
+- **Failures:** temporary LinkedIn errors (429, 5xx) are retried on the next two runs; anything else marks the post `FAILED` with the reason, visible in `list_scheduled_posts`. Reschedule it to try again, or cancel it to clear it.
 - **Your token:** a scheduled post carries an encrypted copy of your LinkedIn token (AES-256-GCM, key derived from `COOKIE_ENCRYPTION_KEY`), deleted with the post. See [SECURITY.md](SECURITY.md).
 - **Free plan:** the cron runs 288 times a day and makes one KV list call each, inside the free plan's 1,000 lists a day.
 
@@ -357,6 +366,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [ ] **v1.0 release** — after a live import of a real export
 - [x] **v1.1** — carousels (PDF), multi-image posts, scheduling (built and unit-tested)
 - [x] **v1.1 live checks** — document post, multi-image post, a scheduled post published by the cron, and a cancelled one — all verified live (Nov 14, 2026)
+- [x] **v1.2** — upload post images from your computer through an upload link (Nov 15, 2026)
+- [x] **v1.3** — public website feed (`/feed.json`) with `add_website_article` and `remove_website_article`, so your own site can show your public posts and articles; live since Nov 28, 2026
+- [x] **v1.4** — `reschedule_post`: move a scheduled post to a new time without drafting it again (built and unit-tested, Dec 2, 2026)
+- [ ] **v1.4 live check** — reschedule a real scheduled post and see it publish at the new time
 
 ## License
 

@@ -3,7 +3,7 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.3.1; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Version 1.4.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -24,7 +24,7 @@ including this file.
 
 ## Layout
 
-`src/index.ts` (routing, the 18 tools, cron publisher), `src/linkedin.ts` (the only file that
+`src/index.ts` (routing, the 19 tools, cron publisher), `src/linkedin.ts` (the only file that
 talks to LinkedIn; fix API changes here), `src/tools.ts` (tool logic, no Cloudflare
 dependencies so it is unit-testable), `src/store.ts` (KV), `src/linkedin-handler.ts` (sign-in
 pages), `src/importer.ts` + `src/import-page.ts` (history import), `src/crypto.ts`, `src/feed.ts` (optional public website feed at `/feed.json`),
@@ -57,6 +57,15 @@ Verified live through Claude on 2026-11-14: text, link, image, image upload, car
 multi-image, scheduling, edit, delete, list, comment and reaction. History import is
 unit-tested and awaiting its first live run. Image upload (v1.2.0) was awaiting a live check
 at the last update.
+
+## Rescheduling (v1.4.0, 2026-12-02)
+
+`reschedule_post` changes only `publishAt` of a scheduled post; the content is never touched, so
+rule 3 holds without a new preview (editing a scheduled post's text would need one and is a
+separate, unbuilt tool). It refuses posts that are publishing or already due (the cron could be
+picking them up), resets a failed post, keeps a carousel inside its PDF's 60-day KV lifetime, and
+re-encrypts the token only when the current sign-in outlasts the stored one. Unit-tested;
+awaiting its first live check.
 
 ## Public website feed (v1.3.0, 2026-11-27)
 
