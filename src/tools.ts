@@ -20,6 +20,7 @@ import {
 	createImageUploadTicket,
 	createPdfUploadTicket,
 	MAX_IMAGES_PER_LINK,
+	DOCUMENT_TTL_SECONDS,
 	Store,
 	type Draft,
 	type ImageSource,
@@ -66,6 +67,8 @@ export const MAX_SCHEDULE_AHEAD_MS = 90 * 86_400_000;
 export const TOKEN_EXPIRY_MARGIN_MS = 86_400_000;
 /** Transient failures are retried on later runs; after this many attempts the post is marked failed. */
 export const MAX_PUBLISH_ATTEMPTS = 3;
+/** A stored PDF must outlive the post's publish time by at least this long (KV deletes it 60 days after upload). */
+export const DOCUMENT_EXPIRY_MARGIN_MS = 3_600_000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
 const authorUrn = (p: Props) => `urn:li:person:${p.memberId}`;
@@ -176,6 +179,14 @@ export const schemas = {
 			),
 	}),
 	list_scheduled_posts: z.object({}),
+	reschedule_post: z.object({
+		scheduled_id: z.string().uuid().describe("The scheduled_id returned by schedule_post or list_scheduled_posts."),
+		publish_at: z
+			.string()
+			.describe(
+				"The new time to publish, as an ISO 8601 date-time WITH a UTC offset, e.g. 2026-11-17T08:30:00-05:00. At least 10 minutes from now.",
+			),
+	}),
 	cancel_scheduled_post: z.object({
 		scheduled_id: z.string().uuid().describe("The scheduled_id returned by schedule_post or list_scheduled_posts."),
 	}),
@@ -592,7 +603,7 @@ export async function schedulePost(ctx: ToolContext, input: In<"schedule_post">)
 		post.text,
 		"---------------------",
 		"",
-		"Images and PDF are saved as they are now. To change anything, cancel_scheduled_post and draft it again.",
+		"Images and PDF are saved as they are now. To move it to another time, use reschedule_post. To change anything else, cancel_scheduled_post and draft it again.",
 	].join("\n");
 }
 
@@ -616,6 +627,72 @@ export async function listScheduledPosts(ctx: ToolContext): Promise<string> {
 		].join("\n");
 	});
 	return [`${posts.length} scheduled post(s), soonest first.`, ...lines].join("\n");
+}
+
+/**
+ * Moves a scheduled post to a new time. Only the time changes: the text, images and PDF stay
+ * exactly as the user approved them, so no new preview is needed.
+ */
+export async function reschedulePost(ctx: ToolContext, input: In<"reschedule_post">): Promise<string> {
+	assertTokenValid(ctx);
+	if (!ctx.secret) throw new Error("Scheduling isn't available on this deployment (COOKIE_ENCRYPTION_KEY is missing).");
+	const post = await ctx.store.getScheduled(input.scheduled_id);
+	if (!post) throw new Error("No scheduled post with that ID. It may already have been published or cancelled; check list_my_posts.");
+
+	const now = (ctx.now ?? (() => new Date()))().getTime();
+	if (post.status === "publishing") throw new Error("That post is being published right now, so its time can't be changed. If it goes out, delete it with delete_post.");
+	// A post that is already due can be picked up by the publisher at any moment; moving it now could race with that run.
+	if (post.status === "scheduled" && Date.parse(post.publishAt) <= now) {
+		throw new Error("That post is due now and is about to be published, so its time can't be changed. If it goes out, delete it with delete_post.");
+	}
+
+	const when = parsePublishAt(input.publish_at);
+	if (when.getTime() < now + MIN_SCHEDULE_LEAD_MS) throw new Error("Reschedule to at least 10 minutes ahead.");
+	if (when.getTime() > now + MAX_SCHEDULE_AHEAD_MS) throw new Error("Posts can be scheduled up to 90 days ahead.");
+
+	// Use whichever sign-in lasts longer: the one saved with the post, or the current one.
+	const refreshToken = ctx.props.expiresAt > post.tokenExpiresAt;
+	const tokenExpiresAt = refreshToken ? ctx.props.expiresAt : post.tokenExpiresAt;
+	if (when.getTime() > tokenExpiresAt - TOKEN_EXPIRY_MARGIN_MS) {
+		throw new Error(
+			`Your LinkedIn sign-in expires on ${dateOnly(tokenExpiresAt)}, so posts can only be scheduled until the day before. Reconnect postline (to get a fresh 60-day sign-in), then reschedule it.`,
+		);
+	}
+	if (post.document) {
+		const meta = await ctx.store.getDocumentMeta(post.document.docId);
+		if (!meta) throw new Error("This post's PDF is no longer in storage (uploaded PDFs are kept for 60 days). Cancel it and draft it again with a fresh upload.");
+		const pdfExpiresAt = Date.parse(meta.createdAt) + DOCUMENT_TTL_SECONDS * 1000;
+		if (when.getTime() > pdfExpiresAt - DOCUMENT_EXPIRY_MARGIN_MS) {
+			throw new Error(
+				`This post's PDF is only kept until ${dateOnly(pdfExpiresAt)} (60 days after upload), so the post must publish before then. To go later, cancel it and draft it again with a fresh upload.`,
+			);
+		}
+	}
+
+	const previous = post.publishAt;
+	const wasFailed = post.status === "failed";
+	post.publishAt = when.toISOString();
+	post.status = "scheduled";
+	post.attempts = 0;
+	post.lastError = undefined;
+	post.claimedAt = undefined;
+	if (refreshToken) {
+		post.encryptedToken = await encryptToken(ctx.secret, ctx.props.accessToken, `${ctx.props.memberId}:${post.id}`);
+		post.tokenExpiresAt = ctx.props.expiresAt;
+	}
+	await ctx.store.saveScheduled(post);
+
+	return [
+		"RESCHEDULED — not on LinkedIn yet.",
+		`scheduled_id: ${post.id}`,
+		`Publishes at: ${formatWhen(post.publishAt)} (you asked for ${input.publish_at.trim()}); postline checks every 5 minutes.`,
+		wasFailed ? `Was: ${formatWhen(previous)} (failed; it will be tried again at the new time)` : `Was: ${formatWhen(previous)}`,
+		`Visibility: ${post.visibility === "PUBLIC" ? "Public" : "Connections only"}`,
+		describeScheduledAttachment(post),
+		`Starts: ${post.text.replace(/\s+/g, " ").slice(0, 140)}`,
+		"",
+		"Only the time changed. The text, images and PDF are exactly as approved.",
+	].join("\n");
 }
 
 export async function cancelScheduledPost(ctx: ToolContext, input: In<"cancel_scheduled_post">): Promise<string> {

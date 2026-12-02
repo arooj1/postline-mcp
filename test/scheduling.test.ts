@@ -12,6 +12,7 @@ import {
 	parsePublishAt,
 	publishDuePosts,
 	publishPost,
+	reschedulePost,
 	schedulePost,
 	schemas,
 	type ToolContext,
@@ -335,6 +336,113 @@ describe("list and cancel", () => {
 		expect(await ctx.store.getScheduled(sa)).toBeNull();
 		expect([...kv.data.keys()].some((k) => k.startsWith("doc:"))).toBe(false);
 		await expect(cancelScheduledPost(ctx, { scheduled_id: sa })).rejects.toThrow(/No scheduled post/);
+	});
+});
+
+describe("reschedule_post", () => {
+	const laterDeps = (kv: ReturnType<typeof memoryKV>, fetch: typeof globalThis.fetch, at: string) => ({
+		kv,
+		secret: SECRET,
+		fetchImpl: fetch,
+		now: () => new Date(at),
+		sleep: noSleep,
+	});
+
+	it("moves only the time: text, images and token stay as approved, and the publisher follows the new time", async () => {
+		const { ctx, kv, calls, fetch } = setup();
+		const id = draftIdFrom(
+			await draftPost(ctx, schemas.draft_post.parse({ text: "Move me", image: { url: "https://cdn.example.com/sketch.png", alt_text: "notes" } })),
+		);
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: "2026-11-17T13:30:00Z" }));
+		const before = (await ctx.store.getScheduled(sid))!;
+
+		const out = await reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-20T08:30:00-05:00" });
+		expect(out).toMatch(/^RESCHEDULED — not on LinkedIn yet/);
+		expect(out).toContain("Publishes at: 2026-11-20 13:30 UTC");
+		expect(out).toContain("Was: 2026-11-17 13:30 UTC");
+		expect(scheduledIdFrom(out)).toBe(sid);
+
+		const after = (await ctx.store.getScheduled(sid))!;
+		expect(after).toEqual({ ...before, publishAt: "2026-11-20T13:30:00.000Z" });
+		expect(await ctx.store.getMedia(sid, 0)).not.toBeNull();
+		expect(calls.some((c) => c.url.includes("linkedin.com"))).toBe(false);
+
+		// Not published at the old time; published at the new one.
+		expect(await publishDuePosts(laterDeps(kv, fetch, "2026-11-17T13:35:00Z"))).toEqual([]);
+		const log = await publishDuePosts(laterDeps(kv, fetch, "2026-11-20T13:35:00Z"));
+		expect(log).toEqual([`published ${sid} as urn:li:share:900`]);
+		expect(postBodies(calls)[0].commentary).toBe("Move me");
+	});
+
+	it("applies the same time limits as scheduling", async () => {
+		const { ctx } = setup(linkedInResponders(), NOW.getTime() + 10 * 86400_000);
+		const id = draftIdFrom(await draftPost(ctx, schemas.draft_post.parse({ text: "Later" })));
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: "2026-11-17T13:30:00Z" }));
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-18T08:30:00" })).rejects.toThrow(/UTC offset/);
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-15T12:05:00Z" })).rejects.toThrow(/10 minutes/);
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: "2027-03-01T12:00:00Z" })).rejects.toThrow(/90 days/);
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-25T08:00:00Z" })).rejects.toThrow(/sign-in expires on 2026-11-25/);
+		expect((await ctx.store.getScheduled(sid))!.publishAt).toBe("2026-11-17T13:30:00.000Z");
+		await expect(reschedulePost(ctx, { scheduled_id: crypto.randomUUID(), publish_at: "2026-11-18T13:30:00Z" })).rejects.toThrow(/No scheduled post/);
+	});
+
+	it("refuses a post that is publishing or already due", async () => {
+		const { ctx } = setup();
+		const id = draftIdFrom(await draftPost(ctx, schemas.draft_post.parse({ text: "Busy" })));
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: "2026-11-15T13:00:00Z" }));
+		const post = (await ctx.store.getScheduled(sid))!;
+		await ctx.store.saveScheduled({ ...post, status: "publishing", claimedAt: NOW.toISOString() });
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-18T13:30:00Z" })).rejects.toThrow(/being published right now/);
+		await ctx.store.saveScheduled(post);
+		const due = { ...ctx, now: () => new Date("2026-11-15T13:02:00Z") };
+		await expect(reschedulePost(due, { scheduled_id: sid, publish_at: "2026-11-18T13:30:00Z" })).rejects.toThrow(/due now/);
+	});
+
+	it("gives a failed post a fresh start at the new time", async () => {
+		const { ctx } = setup();
+		const id = draftIdFrom(await draftPost(ctx, schemas.draft_post.parse({ text: "Try again" })));
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: "2026-11-15T13:00:00Z" }));
+		const post = (await ctx.store.getScheduled(sid))!;
+		await ctx.store.saveScheduled({ ...post, status: "failed", attempts: 3, lastError: "LinkedIn said no" });
+		const later = { ...ctx, now: () => new Date("2026-11-16T12:00:00Z") };
+		const out = await reschedulePost(later, { scheduled_id: sid, publish_at: "2026-11-18T13:30:00Z" });
+		expect(out).toContain("failed; it will be tried again at the new time");
+		const after = (await ctx.store.getScheduled(sid))!;
+		expect(after).toMatchObject({ status: "scheduled", attempts: 0, publishAt: "2026-11-18T13:30:00.000Z" });
+		expect(after.lastError).toBeUndefined();
+		expect(await listScheduledPosts(ctx)).not.toContain("FAILED");
+	});
+
+	it("takes the newer sign-in after a reconnect, and never stores the token in the clear", async () => {
+		const { ctx, kv } = setup(linkedInResponders(), NOW.getTime() + 10 * 86400_000);
+		const id = draftIdFrom(await draftPost(ctx, schemas.draft_post.parse({ text: "After reconnect" })));
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: "2026-11-17T13:30:00Z" }));
+		const reconnected: ToolContext = { ...ctx, props: { ...ctx.props, accessToken: "tok-new", expiresAt: NOW.getTime() + 60 * 86400_000 } };
+		await reschedulePost(reconnected, { scheduled_id: sid, publish_at: "2026-12-20T13:30:00Z" });
+		const after = (await ctx.store.getScheduled(sid))!;
+		expect(after.tokenExpiresAt).toBe(NOW.getTime() + 60 * 86400_000);
+		expect(await decryptToken(SECRET, after.encryptedToken, `abc:${sid}`)).toBe("tok-new");
+		expect(JSON.stringify([...kv.data.values()].map((e) => e.value))).not.toContain("tok-new");
+
+		// An older session doesn't replace the newer token.
+		await reschedulePost(ctx, { scheduled_id: sid, publish_at: "2026-11-18T13:30:00Z" });
+		expect(await decryptToken(SECRET, (await ctx.store.getScheduled(sid))!.encryptedToken, `abc:${sid}`)).toBe("tok-new");
+	});
+
+	it("keeps a carousel inside the 60 days its PDF is stored", async () => {
+		// saveDocument stamps the PDF with the real clock, so this test runs on the real clock too.
+		const day = 86400_000;
+		const base = setup(linkedInResponders(), Date.now() + 200 * day);
+		const ctx: ToolContext = { ...base.ctx, now: () => new Date() };
+		const uploadId = await ctx.store.saveDocument(PDF, "deck.pdf");
+		const id = draftIdFrom(await draftPost(ctx, schemas.draft_post.parse({ text: "Deck", document: { upload_id: uploadId, title: "Deck" } })));
+		const sid = scheduledIdFrom(await schedulePost(ctx, { draft_id: id, publish_at: new Date(Date.now() + 2 * day).toISOString() }));
+		await expect(reschedulePost(ctx, { scheduled_id: sid, publish_at: new Date(Date.now() + 70 * day).toISOString() })).rejects.toThrow(
+			/PDF is only kept until/,
+		);
+		expect(await reschedulePost(ctx, { scheduled_id: sid, publish_at: new Date(Date.now() + 30 * day).toISOString() })).toContain(
+			'Carousel (PDF): "Deck"',
+		);
 	});
 });
 

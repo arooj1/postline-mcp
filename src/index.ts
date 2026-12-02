@@ -23,6 +23,7 @@ import {
 	publishPost,
 	reactToPost,
 	removeWebsiteArticle,
+	reschedulePost,
 	schedulePost,
 	schemas,
 	searchMyPosts,
@@ -30,7 +31,7 @@ import {
 	type ToolContext,
 } from "./tools";
 
-const VERSION = "1.3.1";
+const VERSION = "1.4.0";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -114,6 +115,18 @@ function createServer() {
 			annotations: { readOnlyHint: true, openWorldHint: false },
 		},
 		async () => run(() => listScheduledPosts(ctx)),
+	);
+
+	server.registerTool(
+		"reschedule_post",
+		{
+			title: "Move a scheduled LinkedIn post to a new time",
+			description:
+				"Changes when a scheduled post publishes. Only the time changes: the text, images and PDF stay exactly as the user approved them. Only call this after the user has explicitly approved the new time. Also use it to retry a post that failed, at a new time. To change the content, cancel_scheduled_post and draft it again.",
+			inputSchema: schemas.reschedule_post,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+		},
+		async (input) => run(() => reschedulePost(ctx, input)),
 	);
 
 	server.registerTool(

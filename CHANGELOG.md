@@ -2,6 +2,16 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-02
+
+### Added
+- `reschedule_post` tool (19 tools): moves a scheduled post to a new time without drafting it again. Only the time changes; the text, images and PDF stay exactly as approved. Same limits as `schedule_post` (10 minutes to 90 days ahead, before the sign-in expires), and a carousel must publish within the 60 days its PDF is kept.
+- Rescheduling a failed post clears the error and tries it again at the new time.
+- A rescheduled post takes the current LinkedIn sign-in when it lasts longer than the one saved with the post, so reconnecting and rescheduling extends how far ahead it can go.
+
+### Changed
+- A post that is being published, or is already due, can't be rescheduled.
+
 ## [1.3.1] — 2026-11-28
 
 ### Changed
