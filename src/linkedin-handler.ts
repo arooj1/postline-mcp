@@ -21,6 +21,8 @@ import {
 } from "./import-page";
 import { FEED_POST_LIMIT } from "./feed";
 import { LinkedInClient } from "./linkedin";
+import { igAuthorizeUrl, igExchangeCode, InstagramClient } from "./instagram";
+import { consumeIgConnectTicket, IgStore, readIgConnectTicket, readPublicMedia } from "./ig-store";
 import {
 	consumeImportTicket,
 	consumePdfUploadTicket,
@@ -200,6 +202,72 @@ app.get("/feed.json", async (c) => {
 		"Cache-Control": "public, max-age=300",
 		"Access-Control-Allow-Origin": "*",
 		"X-Content-Type-Options": "nosniff",
+	});
+});
+
+// ---------- Instagram (optional; link created by the ig_connect_account tool) ----------
+
+const igApp = (env: Env) =>
+	env.INSTAGRAM_APP_ID?.trim() && env.INSTAGRAM_APP_SECRET?.trim() ? { appId: env.INSTAGRAM_APP_ID.trim(), appSecret: env.INSTAGRAM_APP_SECRET.trim() } : null;
+const igRedirectUri = (env: Env) => `${new URL(env.MCP_RESOURCE).origin}/instagram/callback`;
+
+app.get("/instagram/connect/:token", async (c) => {
+	const app = igApp(c.env);
+	if (!app) return htmlPage("Instagram isn't set up", "This postline deployment has no Instagram app configured.", 404);
+	const token = c.req.param("token");
+	if (!(await readIgConnectTicket(c.env.OAUTH_KV, token))) {
+		return htmlPage("Link expired", "This sign-in link has expired or was already used. Ask Claude for a new one (ig_connect_account).", 410);
+	}
+	return new Response(null, {
+		status: 302,
+		headers: { location: igAuthorizeUrl(app, igRedirectUri(c.env), token), "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" },
+	});
+});
+
+app.get("/instagram/callback", async (c) => {
+	const app = igApp(c.env);
+	if (!app) return htmlPage("Instagram isn't set up", "This postline deployment has no Instagram app configured.", 404);
+	const state = c.req.query("state") ?? "";
+	const ticket = await readIgConnectTicket(c.env.OAUTH_KV, state);
+	if (!ticket) return htmlPage("Link expired", "This sign-in took too long or the link was already used. Ask Claude for a new one (ig_connect_account).", 410);
+	if (c.req.query("error")) {
+		await consumeIgConnectTicket(c.env.OAUTH_KV, state);
+		return htmlPage("Not connected", "Instagram sign-in was cancelled. Nothing was connected.", 400);
+	}
+	const code = c.req.query("code");
+	if (!code) return htmlPage("Not connected", "Instagram didn't send a sign-in code. Try the link again.", 400);
+	try {
+		const now = Date.now();
+		const token = await igExchangeCode(app, code, igRedirectUri(c.env));
+		const profile = await new InstagramClient(token.accessToken, c.env.INSTAGRAM_VERSION || undefined).getMe();
+		await new IgStore(c.env.OAUTH_KV, ticket.memberId, c.env.COOKIE_ENCRYPTION_KEY).saveAccount({
+			igUserId: profile.userId,
+			username: profile.username,
+			accountType: profile.accountType,
+			accessToken: token.accessToken,
+			expiresAt: token.expiresAt,
+			issuedAt: now,
+		});
+		await consumeIgConnectTicket(c.env.OAUTH_KV, state);
+		return htmlPage(
+			"Instagram connected",
+			`postline can now post to <strong>@${sanitizeText(profile.username)}</strong>, only after you approve each post in Claude. You can close this page.`,
+			200,
+		);
+	} catch (err) {
+		console.error(`Instagram sign-in failed: ${err instanceof Error ? err.message : "unknown"}`);
+		return htmlPage("Not connected", sanitizeText(err instanceof Error ? err.message : "Instagram sign-in failed."), 502);
+	}
+});
+
+// Images for Instagram to download while a post is being published. Random, unguessable
+// addresses that are deleted as soon as the post is published (and expire after an hour anyway).
+app.get("/ig-media/:file", async (c) => {
+	const m = c.req.param("file").match(/^([A-Za-z0-9_-]{20,64})\.jpg$/);
+	const bytes = m ? await readPublicMedia(c.env.OAUTH_KV, m[1]) : null;
+	if (!bytes) return c.text("Not found.", 404);
+	return new Response(bytes, {
+		headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" },
 	});
 });
 

@@ -5,6 +5,12 @@ interface OptionalSecrets {
 	// The one LinkedIn member ID whose public website feed is served at /feed.json.
 	// Unset means the feed is off.
 	PUBLIC_FEED_MEMBER_ID?: string;
+	// Optional Instagram publishing: the Meta app's Instagram app ID and secret. Unset means the
+	// Instagram tools say Instagram isn't set up.
+	INSTAGRAM_APP_ID?: string;
+	INSTAGRAM_APP_SECRET?: string;
+	// Instagram Graph API version, e.g. v26.0. Unset uses the default in src/instagram.ts.
+	INSTAGRAM_VERSION?: string;
 }
 interface Env extends OptionalSecrets {}
 declare namespace Cloudflare {

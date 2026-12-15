@@ -2,6 +2,14 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-15
+
+### Added
+- **Instagram publishing (optional).** With `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` set, postline can publish to Instagram Business or Creator accounts you own, through the Instagram API with Instagram Login (no Facebook Page): photo posts and 2–10 image carousels (JPEG), with caption, per-image alt text and up to 3 Collab invites, published now or scheduled. Same draft → approve → publish rule as LinkedIn.
+- 9 tools (28 in all): `ig_connect_account`, `ig_list_accounts`, `ig_disconnect_account`, `ig_draft_post`, `ig_publish_post`, `ig_schedule_post`, `ig_list_scheduled`, `ig_cancel_scheduled`, `ig_list_posts`.
+- Routes `/instagram/connect/<token>`, `/instagram/callback` and `/ig-media/<random>.jpg` (images Instagram downloads at publish time; deleted straight after, expiring within an hour).
+- Instagram sign-ins are renewed automatically (on use when close to expiry, and once a day by the cron).
+
 ## [1.4.0] — 2026-12-02
 
 ### Added

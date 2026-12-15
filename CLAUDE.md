@@ -3,7 +3,7 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.4.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Version 1.5.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -24,7 +24,7 @@ including this file.
 
 ## Layout
 
-`src/index.ts` (routing, the 19 tools, cron publisher), `src/linkedin.ts` (the only file that
+`src/index.ts` (routing, the 28 tools, cron publisher), `src/linkedin.ts` (the only file that
 talks to LinkedIn; fix API changes here), `src/tools.ts` (tool logic, no Cloudflare
 dependencies so it is unit-testable), `src/store.ts` (KV), `src/linkedin-handler.ts` (sign-in
 pages), `src/importer.ts` + `src/import-page.ts` (history import), `src/crypto.ts`, `src/feed.ts` (optional public website feed at `/feed.json`),
@@ -78,6 +78,19 @@ Live for the owner since 2026-11-28 (the `PUBLIC_FEED_MEMBER_ID` repo secret was
 so `/feed.json` returned 404). If no feed is stored, the first request builds one.
 The stored feed records the `postLimit` it was built with; `/feed.json` rebuilds a stored feed
 with a different limit once, so changing `FEED_POST_LIMIT` takes effect on the next request.
+
+## Instagram (v1.5.0, 2026-12-15, optional)
+
+Publishing to Instagram Business or Creator accounts the user owns, through the **Instagram API
+with Instagram Login** (official API only; no Facebook Page; Standard Access, so no app review for
+own accounts). Rules 1 to 4 apply to Instagram exactly as to LinkedIn. Identity stays LinkedIn;
+Instagram accounts are stored under the member ID, tokens encrypted. Files: `src/instagram.ts` (the
+only file that talks to Instagram), `src/ig-store.ts`, `src/ig-tools.ts` (9 `ig_*` tools and the
+cron publisher), routes in `src/linkedin-handler.ts`; tests `test/instagram.test.ts`. Optional
+secrets `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (and var `INSTAGRAM_VERSION`, default `v26.0`).
+Scope in v1.5: JPEG photo and 2–10 image carousels, alt text, up to 3 Collab invites, now or
+scheduled. Not built: Reels, Stories, insights, comments. Unit-tested; **awaiting its first live run**
+(needs the Meta app set up by the owner).
 
 ## Keeping this file current
 

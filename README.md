@@ -8,7 +8,7 @@ I wanted Claude to post on my LinkedIn. I did not want to hand it my password.
 
 So I built postline-mcp: an open-source MCP connector that makes Claude your LinkedIn ghostwriter. It drafts, publishes, schedules, edits and deletes posts on **your own** profile, using only LinkedIn's official API, and can show your public posts on your own website. A good ghostwriter writes the words. You still sign them.
 
-> **Status:** v1.4 — deployed and working as a Claude custom connector. Text, link, image, image upload, carousel (PDF), multi-image, scheduling, edit, delete, list, comment and reaction are verified live through Claude (Nov 14, 2026, see [test results](docs/phase-0-results.md)). The public website feed has been live since Nov 28, 2026. Rescheduling (new in v1.4) and history import are unit-tested and awaiting their first live run. What changed in each version is in the [changelog](CHANGELOG.md).
+> **Status:** v1.4 — deployed and working as a Claude custom connector. Text, link, image, image upload, carousel (PDF), multi-image, scheduling, edit, delete, list, comment and reaction are verified live through Claude (Nov 14, 2026, see [test results](docs/phase-0-results.md)). The public website feed has been live since Nov 28, 2026. Rescheduling (v1.4) and history import are unit-tested and awaiting their first live run. **Instagram publishing (new in v1.5, optional)** is built and unit-tested, and awaits its first live run. What changed in each version is in the [changelog](CHANGELOG.md).
 >
 > Not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.
 
@@ -48,6 +48,9 @@ LinkedIn's self-serve API is a short list. Here it is in full, including the par
 | Post as a Company Page | ❌ Not in v1 | Requires LinkedIn partner approval |
 | Polls, articles, newsletters, live events | ❌ Not possible | Not offered in LinkedIn's self-serve API |
 | Read your data via the DMA Portability API | ❌ EU/EEA/Swiss members only | LinkedIn restricts it by profile location |
+| **Instagram (optional, v1.5):** photo and carousel (2–10) posts with alt text and Collab invites, now or scheduled, to your own Business or Creator accounts | ✅ Built | Instagram API with Instagram Login (`instagram_business_content_publish`); no Facebook Page needed |
+| Instagram Reels, Stories, music, location and product tags | ❌ Not in v1.5 | Reels need video hosting larger than this Worker keeps; Stories take no caption; left out on purpose |
+| Read Instagram comments, DMs or insights | ❌ Not in v1.5 | Needs more permissions; postline only publishes |
 
 ## How it works
 
@@ -65,7 +68,7 @@ flowchart TB
         direction TB
         index["index.ts<br/><i>front door and routing</i>"]
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
-        tools["tools.ts<br/><i>the 19 tools</i>"]
+        tools["tools.ts + ig-tools.ts<br/><i>the 28 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
@@ -177,6 +180,20 @@ sequenceDiagram
 | `add_website_article` | Adds one of your LinkedIn articles to your public website feed | No |
 | `remove_website_article` | Takes an article off your website feed | No |
 
+Instagram tools (only when the deployment has an Instagram app set up; see [Instagram](#instagram-optional)):
+
+| Tool | What it does | Changes Instagram? |
+|---|---|---|
+| `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
+| `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
+| `ig_disconnect_account` | Removes postline's sign-in for one account | No |
+| `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview and a `draft_id` | No |
+| `ig_publish_post` | Publishes an approved draft now | Yes |
+| `ig_schedule_post` | Schedules an approved draft; images and caption frozen as previewed | Later, at that time |
+| `ig_list_scheduled` | Scheduled Instagram posts, soonest first | No |
+| `ig_cancel_scheduled` | Cancels a scheduled post and deletes what it stored | No |
+| `ig_list_posts` | Instagram posts made through postline, with links | No |
+
 ### Showing your posts on your own website (optional)
 
 Turn on a public feed and your own website can show your latest LinkedIn articles and posts without copying them by hand. Set the optional secret `PUBLIC_FEED_MEMBER_ID` to your member ID (the one in `ALLOWED_MEMBER_IDS`) and redeploy. Your Worker then serves `GET /feed.json`:
@@ -273,6 +290,24 @@ sequenceDiagram
 - **Your token:** a scheduled post carries an encrypted copy of your LinkedIn token (AES-256-GCM, key derived from `COOKIE_ENCRYPTION_KEY`), deleted with the post. See [SECURITY.md](SECURITY.md).
 - **Free plan:** the cron runs 288 times a day and makes one KV list call each, inside the free plan's 1,000 lists a day.
 
+### Instagram (optional)
+
+The same Worker can publish to Instagram Business or Creator accounts you own, with the same rule: Claude drafts, you approve, then it posts. It uses the **Instagram API with Instagram Login**, so no Facebook Page is needed, and accounts you own or manage need no Meta app review (Standard Access).
+
+How a post goes out: Instagram only takes images from a public address, so at publish time your Worker puts each JPEG at a random, unguessable address (`/ig-media/<random>.jpg`), Instagram downloads it, and the Worker deletes it straight after (it expires within an hour anyway). Carousels are one container per image plus a carousel container. Instagram sign-ins last 60 days; the Worker renews them once a day while they're valid, so they don't lapse while you use them.
+
+Limits that come from Instagram: JPEG only; 1 to 10 images (carousels are cropped to the first image's shape, 4:5 portrait fills the feed); caption up to 2,200 characters, 30 hashtags and 20 mentions; up to 3 Collab accounts, who must accept the invite (invites sent through the API don't always notify them, so tell them); about 100 API posts per account per 24 hours.
+
+Set-up, once:
+1. Your Instagram account is a **Business** or **Creator** account (Instagram app → Settings → Account type).
+2. At [developers.facebook.com](https://developers.facebook.com/apps) create an app (type **Business**), add the **Instagram** product, and choose **API setup with Instagram login**.
+3. Under *Set up Instagram business login*, add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/instagram/callback`.
+4. Under *App roles → Roles*, add each Instagram account you'll connect as an **Instagram tester**, then accept the invite in the Instagram app (Settings → Website permissions → Apps and websites → Tester invites).
+5. Copy the **Instagram app ID** and **Instagram app secret** into the secrets `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` (table below) and redeploy.
+6. Ask Claude to *connect my Instagram*; open the link it gives you and allow access.
+
+Without those two secrets the Instagram tools just say Instagram isn't set up; nothing else changes.
+
 ## Deploy your own (free)
 
 You need:
@@ -316,6 +351,8 @@ flowchart LR
    | Secret | `COOKIE_ENCRYPTION_KEY` | any long random string, e.g. `openssl rand -hex 32` |
    | Secret | `ALLOWED_MEMBER_IDS` | added in step 5 |
    | Secret | `PUBLIC_FEED_MEMBER_ID` | optional: turns on the public website feed for that member |
+   | Secret | `INSTAGRAM_APP_ID` | optional: Meta app → Instagram → API setup with Instagram login |
+   | Secret | `INSTAGRAM_APP_SECRET` | optional: same page |
 
    Deploys only run once `MCP_RESOURCE` is set, so forks never deploy by accident.
 4. **Deploy.** Actions tab → **CI** → *Run workflow* (or push to `main`).
@@ -370,6 +407,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [x] **v1.3** — public website feed (`/feed.json`) with `add_website_article` and `remove_website_article`, so your own site can show your public posts and articles; live since Nov 28, 2026
 - [x] **v1.4** — `reschedule_post`: move a scheduled post to a new time without drafting it again (built and unit-tested, Dec 2, 2026)
 - [ ] **v1.4 live check** — reschedule a real scheduled post and see it publish at the new time
+- [x] **v1.5** — optional Instagram publishing: photo and carousel posts with alt text and Collab invites, now or scheduled, to your own Business or Creator accounts (built and unit-tested, Dec 15, 2026)
+- [ ] **v1.5 live check** — connect an Instagram account, publish a photo and a carousel, and schedule one
 
 ## License
 
