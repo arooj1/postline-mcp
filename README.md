@@ -51,6 +51,8 @@ LinkedIn's self-serve API is a short list. Here it is in full, including the par
 | **Instagram (optional, v1.5):** photo and carousel (2–10) posts with alt text and Collab invites, now or scheduled, to your own Business or Creator accounts | ✅ Built | Instagram API with Instagram Login (`instagram_business_content_publish`); no Facebook Page needed |
 | Instagram Reels, Stories, music, location and product tags | ❌ Not in v1.5 | Reels need video hosting larger than this Worker keeps; Stories take no caption; left out on purpose |
 | Read Instagram comments, DMs or insights | ❌ Not in v1.5 | Needs more permissions; postline only publishes |
+| **Peer research (optional, v1.5):** read another Business or Creator account's public profile numbers and recent posts (captions, hashtags, likes, comments, Reels views) | ✅ Built | Instagram's official Business Discovery, through Facebook Login for Business and a Page linked to your Instagram account; read-only |
+| Hashtag post counts, or reading personal accounts | ❌ Not possible | Not offered by the API; personal and age-gated accounts return nothing |
 
 ## How it works
 
@@ -68,7 +70,7 @@ flowchart TB
         direction TB
         index["index.ts<br/><i>front door and routing</i>"]
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
-        tools["tools.ts + ig-tools.ts<br/><i>the 28 tools</i>"]
+        tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 30 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
@@ -193,6 +195,8 @@ Instagram tools (only when the deployment has an Instagram app set up; see [Inst
 | `ig_list_scheduled` | Scheduled Instagram posts, soonest first | No |
 | `ig_cancel_scheduled` | Cancels a scheduled post and deletes what it stored | No |
 | `ig_list_posts` | Instagram posts made through postline, with links | No |
+| `peer_research_connect` | One-time link (15 min) to sign in with Facebook for peer research (read-only) | No |
+| `ig_peer_posts` | Another Business or Creator account's public numbers and recent posts: captions, hashtag tally, likes, comments, Reels views, engagement rate | No |
 
 ### Showing your posts on your own website (optional)
 
@@ -308,6 +312,18 @@ Set-up, once:
 
 Without those two secrets the Instagram tools just say Instagram isn't set up; nothing else changes.
 
+### Peer research (optional)
+
+To see what similar businesses post, `ig_peer_posts` reads another Instagram **Business or Creator** account's public profile numbers and recent posts (caption, hashtags, type, date, likes, comments, Reels views) through Instagram's official **Business Discovery**. It is read-only: nothing is posted, followed or liked, and nothing it reads is stored. Personal and age-gated accounts return nothing, and Instagram doesn't offer hashtag post counts.
+
+Business Discovery works through **Facebook Login for Business**, so it needs a Facebook Page linked to your Instagram Business account. Set-up, once (the same Meta app as above):
+1. Make a Facebook Page and link your Instagram account to it (Page settings → Linked accounts → Instagram).
+2. In the Meta app, add **Facebook Login for Business**; under its settings add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/facebook/callback`.
+3. Copy the app's **App ID** and **App secret** (App settings → Basic) into the secrets `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` and redeploy.
+4. Ask Claude to *connect peer research*; open the link, sign in with the Facebook account that manages the Page, choose the Page and allow access.
+
+It asks for `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` and `business_management`. While the app is in development mode, people with a role on the app can grant these; anyone else needs Meta's app review.
+
 ## Deploy your own (free)
 
 You need:
@@ -353,6 +369,8 @@ flowchart LR
    | Secret | `PUBLIC_FEED_MEMBER_ID` | optional: turns on the public website feed for that member |
    | Secret | `INSTAGRAM_APP_ID` | optional: Meta app → Instagram → API setup with Instagram login |
    | Secret | `INSTAGRAM_APP_SECRET` | optional: same page |
+   | Secret | `FACEBOOK_APP_ID` | optional: Meta app → App settings → Basic (peer research) |
+   | Secret | `FACEBOOK_APP_SECRET` | optional: same page |
 
    Deploys only run once `MCP_RESOURCE` is set, so forks never deploy by accident.
 4. **Deploy.** Actions tab → **CI** → *Run workflow* (or push to `main`).
@@ -407,7 +425,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [x] **v1.3** — public website feed (`/feed.json`) with `add_website_article` and `remove_website_article`, so your own site can show your public posts and articles; live since Nov 28, 2026
 - [x] **v1.4** — `reschedule_post`: move a scheduled post to a new time without drafting it again (built and unit-tested, Dec 2, 2026)
 - [ ] **v1.4 live check** — reschedule a real scheduled post and see it publish at the new time
-- [x] **v1.5** — optional Instagram publishing: photo and carousel posts with alt text and Collab invites, now or scheduled, to your own Business or Creator accounts (built and unit-tested, Dec 15, 2026)
+- [x] **v1.5** — optional Instagram publishing (photo and carousel posts with alt text, Collab invites and a caption check, now or scheduled) and peer research (read other Business accounts' public posts) (built and unit-tested, Dec 15, 2026)
 - [ ] **v1.5 live check** — connect an Instagram account, publish a photo and a carousel, and schedule one
 
 ## License

@@ -24,7 +24,7 @@ including this file.
 
 ## Layout
 
-`src/index.ts` (routing, the 28 tools, cron publisher), `src/linkedin.ts` (the only file that
+`src/index.ts` (routing, the 30 tools, cron publisher), `src/linkedin.ts` (the only file that
 talks to LinkedIn; fix API changes here), `src/tools.ts` (tool logic, no Cloudflare
 dependencies so it is unit-testable), `src/store.ts` (KV), `src/linkedin-handler.ts` (sign-in
 pages), `src/importer.ts` + `src/import-page.ts` (history import), `src/crypto.ts`, `src/feed.ts` (optional public website feed at `/feed.json`),
@@ -88,6 +88,7 @@ Instagram accounts are stored under the member ID, tokens encrypted. Files: `src
 only file that talks to Instagram), `src/ig-store.ts`, `src/ig-audit.ts` (caption check in the draft preview, warnings only), `src/ig-tools.ts` (9 `ig_*` tools and the
 cron publisher), routes in `src/linkedin-handler.ts`; tests `test/instagram.test.ts`. Optional
 secrets `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (and var `INSTAGRAM_VERSION`, default `v26.0`).
+**Peer research** (same release, optional, read-only): `src/facebook.ts` + `src/peer-tools.ts`, tools `peer_research_connect` and `ig_peer_posts` (Instagram Business Discovery through Facebook Login for Business and a Page linked to the user's Instagram account; secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, var `FACEBOOK_VERSION` default `v25.0`; nothing read is stored; tests `test/peer.test.ts`).
 Scope in v1.5: JPEG photo and 2–10 image carousels, alt text, up to 3 Collab invites, now or
 scheduled. Not built: Reels, Stories, insights, comments. Unit-tested; **awaiting its first live run**
 (needs the Meta app set up by the owner).

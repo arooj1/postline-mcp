@@ -258,3 +258,69 @@ export class IgStore {
 		return this.kv.get<IgPostRecord>(postKey(this.memberId, mediaId), "json");
 	}
 }
+
+// ---------- Peer research (Facebook Login, read-only) ----------
+//   fbconnect:<token>   -> memberId, one-time sign-in link (15 minutes)
+//   fbresearch:<memberId> -> ResearchLink (tokens encrypted, bound to that key)
+
+export interface ResearchLink {
+	/** The member's own Instagram account used to ask Instagram about others. */
+	igUserId: string;
+	igUsername?: string;
+	pageName: string;
+	encryptedUserToken: string;
+	encryptedPageToken: string;
+	userTokenExpiresAt: number;
+	connectedAt: string;
+}
+
+const researchKey = (m: string) => `fbresearch:${m}`;
+
+export async function createFbConnectTicket(kv: KVNamespace, memberId: string): Promise<string> {
+	const token = randomToken();
+	await kv.put(`fbconnect:${token}`, JSON.stringify({ memberId }), { expirationTtl: IG_CONNECT_TTL_SECONDS });
+	return token;
+}
+
+export async function readFbConnectTicket(kv: KVNamespace, token: string): Promise<{ memberId: string } | null> {
+	if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+	return kv.get(`fbconnect:${token}`, "json");
+}
+
+export async function consumeFbConnectTicket(kv: KVNamespace, token: string): Promise<void> {
+	await kv.delete(`fbconnect:${token}`);
+}
+
+export async function saveResearchLink(
+	kv: KVNamespace,
+	memberId: string,
+	secret: string,
+	r: { igUserId: string; igUsername?: string; pageName: string; userToken: string; pageToken: string; userTokenExpiresAt: number },
+): Promise<void> {
+	const key = researchKey(memberId);
+	const link: ResearchLink = {
+		igUserId: r.igUserId,
+		igUsername: r.igUsername,
+		pageName: r.pageName,
+		encryptedUserToken: await encryptToken(secret, r.userToken, `${key}:user`),
+		encryptedPageToken: await encryptToken(secret, r.pageToken, `${key}:page`),
+		userTokenExpiresAt: r.userTokenExpiresAt,
+		connectedAt: new Date().toISOString(),
+	};
+	await kv.put(key, JSON.stringify(link));
+}
+
+export async function readResearchLink(
+	kv: KVNamespace,
+	memberId: string,
+	secret: string,
+): Promise<(ResearchLink & { userToken: string; pageToken: string }) | null> {
+	const key = researchKey(memberId);
+	const link = await kv.get<ResearchLink>(key, "json");
+	if (!link) return null;
+	return {
+		...link,
+		userToken: await decryptToken(secret, link.encryptedUserToken, `${key}:user`),
+		pageToken: await decryptToken(secret, link.encryptedPageToken, `${key}:page`),
+	};
+}

@@ -16,6 +16,8 @@
 #              PUBLIC_FEED_MEMBER_ID  (optional; turns on /feed.json for that one member)
 #              INSTAGRAM_APP_ID       (optional; turns on Instagram publishing)
 #              INSTAGRAM_APP_SECRET   (optional)
+#              FACEBOOK_APP_ID        (optional; turns on peer research, read-only)
+#              FACEBOOK_APP_SECRET    (optional)
 
 name: CI
 
@@ -90,4 +92,6 @@ jobs:
           PUBLIC_FEED_MEMBER_ID: ${{ secrets.PUBLIC_FEED_MEMBER_ID }}
           INSTAGRAM_APP_ID: ${{ secrets.INSTAGRAM_APP_ID }}
           INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
+          FACEBOOK_APP_ID: ${{ secrets.FACEBOOK_APP_ID }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
         run: node scripts/deploy.mjs
