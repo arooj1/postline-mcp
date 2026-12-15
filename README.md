@@ -187,7 +187,7 @@ Instagram tools (only when the deployment has an Instagram app set up; see [Inst
 | `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
 | `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
 | `ig_disconnect_account` | Removes postline's sign-in for one account | No |
-| `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview and a `draft_id` | No |
+| `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview, a caption check (hook length, hashtags, bait, links, alt text) and a `draft_id` | No |
 | `ig_publish_post` | Publishes an approved draft now | Yes |
 | `ig_schedule_post` | Schedules an approved draft; images and caption frozen as previewed | Later, at that time |
 | `ig_list_scheduled` | Scheduled Instagram posts, soonest first | No |

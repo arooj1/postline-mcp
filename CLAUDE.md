@@ -85,7 +85,7 @@ Publishing to Instagram Business or Creator accounts the user owns, through the 
 with Instagram Login** (official API only; no Facebook Page; Standard Access, so no app review for
 own accounts). Rules 1 to 4 apply to Instagram exactly as to LinkedIn. Identity stays LinkedIn;
 Instagram accounts are stored under the member ID, tokens encrypted. Files: `src/instagram.ts` (the
-only file that talks to Instagram), `src/ig-store.ts`, `src/ig-tools.ts` (9 `ig_*` tools and the
+only file that talks to Instagram), `src/ig-store.ts`, `src/ig-audit.ts` (caption check in the draft preview, warnings only), `src/ig-tools.ts` (9 `ig_*` tools and the
 cron publisher), routes in `src/linkedin-handler.ts`; tests `test/instagram.test.ts`. Optional
 secrets `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (and var `INSTAGRAM_VERSION`, default `v26.0`).
 Scope in v1.5: JPEG photo and 2–10 image carousels, alt text, up to 3 Collab invites, now or

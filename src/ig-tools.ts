@@ -27,6 +27,7 @@ import {
 	type IgDraft,
 	type IgScheduledPost,
 } from "./ig-store";
+import { auditCaption, formatAudit } from "./ig-audit";
 import { Store, type ImageSource, type ScheduleMeta } from "./store";
 import { downloadImage, MAX_PUBLISH_ATTEMPTS, MAX_SCHEDULE_AHEAD_MS, MIN_SCHEDULE_LEAD_MS, parsePublishAt } from "./tools";
 
@@ -276,7 +277,9 @@ export async function igDraftPost(c: IgContext, input: In<"ig_draft_post">): Pro
 		input.caption,
 		"------------------------",
 		"",
-		"Show this preview to the user. Publish only after their explicit OK, with ig_publish_post (now) or ig_schedule_post (later). Drafts last 24 hours.",
+		...formatAudit(auditCaption({ caption: input.caption, altTexts: images.map((i) => i.altText) })),
+		"",
+		"Show this preview, including the caption check, to the user. Publish only after their explicit OK, with ig_publish_post (now) or ig_schedule_post (later). Drafts last 24 hours.",
 	].join("\n");
 }
 

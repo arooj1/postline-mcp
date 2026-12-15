@@ -251,3 +251,36 @@ describe("sign-in renewal", () => {
 		await expect(accountToken(c, acct)).rejects.toThrow(/expired.*ig_connect_account/);
 	});
 });
+
+import { auditCaption } from "../src/ig-audit";
+
+describe("caption check", () => {
+	it("passes a clean caption", () => {
+		const r = auditCaption({
+			caption: "Hand-embroidered newborn gift sets from a Lahore home studio.\n\nEvery rose is stitched by hand.\n\n#PehlaOrder #NewbornGifts #HandEmbroidery",
+			altTexts: ["Pink cotton baby bedding set with embroidered roses in a gift basket"],
+		});
+		expect(r.fix).toEqual([]);
+		expect(r.consider).toEqual([]);
+	});
+	it("flags a long hook, hashtag walls, bait and stock openers", () => {
+		const r = auditCaption({
+			caption: "Let's talk about " + "x".repeat(130) + "\nComment YES below!\n" + Array.from({ length: 8 }, (_, i) => `#t${i}`).join(" "),
+			altTexts: ["x"],
+		});
+		const all = r.fix.join(" ");
+		expect(all).toMatch(/first line/);
+		expect(all).toMatch(/8 hashtags/);
+		expect(all).toMatch(/Engagement bait/);
+		expect(all).toMatch(/stock opener/);
+		expect(r.consider.join(" ")).toMatch(/Alt text for image 1 is very short/);
+	});
+	it("notes that caption links aren't clickable, and shows in the draft preview", async () => {
+		expect(auditCaption({ caption: "Order: https://shop.pehlaorder.com/?from=ig", altTexts: ["A long enough description"] }).consider.join(" ")).toMatch(/aren't clickable/);
+		const { c, kv } = await setup();
+		const id = await upload(kv);
+		const out = await igDraftPost(c, { caption: "Shop: naqsh-e-alam.pehlaorder.com", images: [{ upload_id: id, alt_text: "Pink set in a basket" }], collaborators: [] });
+		expect(out).toContain("----- caption check -----");
+		expect(out).toContain("aren't clickable");
+	});
+});
