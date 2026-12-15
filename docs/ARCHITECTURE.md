@@ -28,7 +28,7 @@ Your LinkedIn token never goes to Claude. Claude only holds a key to your Worker
 | File | Role | Think of it as |
 |---|---|---|
 | `wrangler.jsonc` | Worker settings: name, entry file, variables, KV storage, required secrets | The deployment recipe |
-| `src/index.ts` | Entry point. Routes every request, registers the 19 tools, and runs the scheduled publisher (cron) | The front door |
+| `src/index.ts` | Entry point. Routes every request, registers the 30 tools (19 LinkedIn, 9 optional Instagram, 2 optional peer research), and runs the scheduled publisher (cron) | The front door |
 | `src/linkedin-handler.ts` | The sign-in pages: consent screen, redirect to LinkedIn, callback | The reception desk |
 | `src/workers-oauth-utils.ts` | Security helpers from Cloudflare: CSRF tokens, cookies, state, consent HTML | The locks on the doors |
 | `src/tools.ts` | What each tool does, plus input rules (schemas) | The job descriptions |
@@ -78,7 +78,7 @@ Read it bottom-up.
 **`createServer()` (line 36)** runs on each `/mcp` request:
 1. It reads the signed-in member's **props**: `memberId`, `name`, `accessToken`, `expiresAt`. These were saved at sign-in and are decrypted by the library.
 2. It builds a `ToolContext` holding those props, a `Store` for that member, and a `LinkedInClient` using that member's token.
-3. It registers the 19 tools. Each registration has:
+3. It registers the 30 tools (the Instagram and peer research ones say "not set up" unless their secrets exist). Each registration has:
    - a **name** (`draft_post`)
    - a **description** Claude reads to decide when to use it, including rules like "only publish after explicit approval"
    - an **input schema** from `tools.ts`
@@ -231,3 +231,23 @@ The KV store is created on the first deploy and reused after that, because Wrang
 5. Allowlist                          ← linkedin-handler.ts step 7
 6. Tool calls                         ← index.ts → tools.ts → linkedin.ts / store.ts
 ```
+
+## Instagram (optional, v1.5)
+
+Files: `src/instagram.ts` (the only file that talks to Instagram: sign-in exchange, renewal, containers, publish), `src/ig-store.ts` (KV records), `src/ig-tools.ts` (tool logic and the cron publisher), routes in `src/linkedin-handler.ts`.
+
+- **Identity stays LinkedIn.** You sign in to postline with LinkedIn as before; Instagram accounts hang off your member ID (`igacct:<memberId>:<igUserId>`), so one person's accounts never mix with another's. Each account's token is encrypted with the same AES-256-GCM helper as scheduled LinkedIn posts, bound to its own key.
+- **Connect:** `ig_connect_account` stores a one-time ticket (`igconnect:<token>`, 15 minutes) → `GET /instagram/connect/<token>` redirects to Instagram's authorize page with the ticket as `state` → `GET /instagram/callback` swaps the code for a short-lived token, then a 60-day token (`graph.instagram.com/access_token`), reads `/me`, saves the account, deletes the ticket. The redirect URL is built from `MCP_RESOURCE`'s origin so it always matches what is registered in the Meta app.
+- **Publish:** each JPEG goes to `igpub:<random>` (1 hour) and is served at `/ig-media/<random>.jpg`; containers are created from those URLs (carousel: one per image with `is_carousel_item`, then `media_type=CAROUSEL` with `children`); the container's `status_code` is checked until `FINISHED`; then `media_publish`; the public copies are deleted in a `finally`. The token goes in the POST body, never the URL.
+- **Schedule:** images are frozen at `igmedia:<memberId>:<id>:<n>` with the record at `igsched:<memberId>:<id>` (status in list metadata, like LinkedIn's). The cron publishes due ones with the same claim, retry (3 tries for 429/5xx) and failure rules.
+- **Renewal:** a token within 20 days of expiry and over a day old is renewed when used, and the 03:00 UTC cron run renews any that need it (one KV list a day).
+- **Caption check** (`src/ig-audit.ts`): `ig_draft_post` appends a "caption check" to the preview: things to fix (long hook, hashtag walls, engagement bait, stock openers) and things worth a look (links in captions aren't clickable, short alt text, emoji and em-dash density). Warnings only; the user decides.
+- Tests: `test/instagram.test.ts` (fake Instagram and fake KV, like the LinkedIn tests).
+
+## Peer research (optional, v1.5)
+
+`src/facebook.ts` (Facebook Login for Business and Business Discovery; read-only), `src/peer-tools.ts`, records in `src/ig-store.ts`, routes `/facebook/connect/<token>` and `/facebook/callback`.
+
+- `peer_research_connect` stores a one-time ticket (`fbconnect:<token>`, 15 minutes); the callback swaps the code for a user token, then a long-lived one (`fb_exchange_token`, about 60 days), lists the user's Pages with a linked Instagram account (`/me/accounts`), prefers the one already connected for posting, and stores `fbresearch:<memberId>` with the Page token and the user token encrypted (a Page token made from a long-lived user token doesn't expire).
+- `ig_peer_posts` calls `GET /<own IG user ID>?fields=business_discovery.username(<name>){...,media.limit(n){...}}` with the Page token, falling back to the user token if refused; if Instagram refuses `view_count` it asks again without it. Output: profile numbers, posting pace, each post's type, date, likes, comments, views and engagement rate ((likes + comments) ÷ followers), captions (cut at 500 characters), and a hashtag tally. Hidden counts are shown as hidden, never 0. Nothing read is stored.
+- Tests: `test/peer.test.ts`.

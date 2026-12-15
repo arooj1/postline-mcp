@@ -2,6 +2,16 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-15
+
+### Added
+- **Instagram publishing (optional).** With `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` set, postline can publish to Instagram Business or Creator accounts you own, through the Instagram API with Instagram Login (no Facebook Page): photo posts and 2–10 image carousels (JPEG), with caption, per-image alt text and up to 3 Collab invites, published now or scheduled. Same draft → approve → publish rule as LinkedIn.
+- 9 Instagram tools: `ig_connect_account`, `ig_list_accounts`, `ig_disconnect_account`, `ig_draft_post`, `ig_publish_post`, `ig_schedule_post`, `ig_list_scheduled`, `ig_cancel_scheduled`, `ig_list_posts`.
+- Routes `/instagram/connect/<token>`, `/instagram/callback` and `/ig-media/<random>.jpg` (images Instagram downloads at publish time; deleted straight after, expiring within an hour).
+- **Caption check in every Instagram draft preview** (warnings only, never blocks): hook longer than the ~125 characters shown before "more", more than 5 or repeated hashtags, engagement bait, stock AI openers and words, em-dash and emoji density, generic closing questions, links in the caption (not clickable on Instagram), and very short alt text. Adapted from the post-audit checklist in sergebulaev/instagram-skills (MIT).
+- **Peer research (optional, read-only):** `peer_research_connect` and `ig_peer_posts` (30 tools) read another Instagram Business or Creator account's public profile numbers and recent posts (captions, hashtag tally, likes, comments, Reels views, engagement rate) through Instagram's Business Discovery, using Facebook Login for Business and a Page linked to your Instagram account. Optional secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`.
+- Instagram sign-ins are renewed automatically (on use when close to expiry, and once a day by the cron).
+
 ## [1.4.0] — 2026-12-02
 
 ### Added

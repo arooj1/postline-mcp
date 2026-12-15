@@ -1,6 +1,6 @@
 # Privacy Policy — postline-mcp
 
-_Last updated: November 27, 2026_
+_Last updated: December 15, 2026_
 
 postline-mcp is open-source software. There is no central service run by the author. Each person who uses it runs their own copy (on their own computer or their own Cloudflare account) with their own LinkedIn developer app.
 
@@ -13,6 +13,14 @@ When you connect your LinkedIn account, your copy of postline-mcp receives:
 - **A record of posts you create through it** (post ID, text, date), so you can list, edit and delete them later.
 - **Uploads and scheduled posts, only if you use them.** A PDF or image you upload, and a scheduled post's text, images, PDF and an encrypted copy of your token, are kept until the post is published or cancelled (uploads at most 60 days; images uploaded for a scheduled post are deleted once they are saved with it).
 - **Your post and article history, only if you import it** (date, title, text, link, attached URL, visibility) from your own LinkedIn data export. The export file is read in your browser; only those post fields are sent to your deployment. Other files in the export (connections, messages and so on) are never read or uploaded.
+
+## Optional: Instagram
+
+Only if the person running a copy sets up an Instagram app and you connect an Instagram account, your copy also receives: that account's username, account type and Instagram user ID (`instagram_business_basic`), and an access token that lets it publish posts you approve (`instagram_business_content_publish`), stored encrypted. It keeps a record of Instagram posts made through it (media ID, link, caption, date), and the images and caption of a scheduled post until it is published or cancelled. At publish time each image is placed at a random, unguessable address so Instagram can download it, and deleted straight after (within an hour at most). It does not read your Instagram feed, comments, messages, followers or insights. Disconnect with the `ig_disconnect_account` tool, and revoke access in the Instagram app → Settings → Website permissions → Apps and websites.
+
+## Optional: peer research
+
+Only if the person running a copy sets up a Facebook app and you connect it, your copy receives a Facebook sign-in (stored encrypted, with the token of the Facebook Page linked to your Instagram account), which it uses only to read other Instagram Business and Creator accounts' public profile numbers and recent posts when you ask. Those accounts' posts are shown to you in Claude and not stored. It never posts to Facebook and doesn't read your Facebook profile, friends or messages. Remove it in Facebook → Settings → Business integrations.
 
 ## The optional public website feed
 

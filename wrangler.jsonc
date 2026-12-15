@@ -7,6 +7,8 @@
  *   npx wrangler secret put LINKEDIN_CLIENT_SECRET
  *   npx wrangler secret put COOKIE_ENCRYPTION_KEY   # any random string, e.g. `openssl rand -hex 32`
  *   npx wrangler secret put ALLOWED_MEMBER_IDS      # your LinkedIn member ID; the sign-in page shows it
+ *   npx wrangler secret put INSTAGRAM_APP_ID        # optional: turns on Instagram publishing
+ *   npx wrangler secret put INSTAGRAM_APP_SECRET    # optional
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
