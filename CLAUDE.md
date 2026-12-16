@@ -79,7 +79,7 @@ so `/feed.json` returned 404). If no feed is stored, the first request builds on
 The stored feed records the `postLimit` it was built with; `/feed.json` rebuilds a stored feed
 with a different limit once, so changing `FEED_POST_LIMIT` takes effect on the next request.
 
-## Instagram (v1.5.0, 2026-12-15, optional)
+## Instagram (v1.5.0 and 1.5.1, 2026-12-15, optional)
 
 Publishing to Instagram Business or Creator accounts the user owns, through the **Instagram API
 with Instagram Login** (official API only; no Facebook Page; Standard Access, so no app review for
@@ -88,6 +88,11 @@ Instagram accounts are stored under the member ID, tokens encrypted. Files: `src
 only file that talks to Instagram), `src/ig-store.ts`, `src/ig-audit.ts` (caption check in the draft preview, warnings only), `src/ig-tools.ts` (9 `ig_*` tools and the
 cron publisher), routes in `src/linkedin-handler.ts`; tests `test/instagram.test.ts`. Optional
 secrets `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (and var `INSTAGRAM_VERSION`, default `v26.0`).
+**Unified login (v1.5.1, 2026-12-15):** Meta apps made since 2026 offer only unified login, so
+Instagram also connects through Facebook Login for Business with a configuration ID (secret
+`FACEBOOK_LOGIN_CONFIG_ID` plus the two `FACEBOOK_APP_` secrets); the token is a business
+system-user token on `graph.facebook.com`, doesn't expire, and also serves peer research. Accounts
+carry `host: "facebook"`; `INSTAGRAM_APP_ID` takes priority when set. Tests `test/unified.test.ts`.
 **Peer research** (same release, optional, read-only): `src/facebook.ts` + `src/peer-tools.ts`, tools `peer_research_connect` and `ig_peer_posts` (Instagram Business Discovery through Facebook Login for Business and a Page linked to the user's Instagram account; secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, var `FACEBOOK_VERSION` default `v25.0`; nothing read is stored; tests `test/peer.test.ts`).
 Scope in v1.5: JPEG photo and 2–10 image carousels, alt text, up to 3 Collab invites, now or
 scheduled. Not built: Reels, Stories, insights, comments. Unit-tested; **awaiting its first live run**

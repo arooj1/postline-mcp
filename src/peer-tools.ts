@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { businessDiscovery, type PeerAccount } from "./facebook";
 import { cleanUsername } from "./instagram";
-import { createFbConnectTicket, readResearchLink } from "./ig-store";
+import { createFbConnectTicket, createIgConnectTicket, IgStore, readResearchLink } from "./ig-store";
 import { InstagramError } from "./instagram";
 
 export interface PeerContext {
@@ -18,6 +18,8 @@ export interface PeerContext {
 	secret: string;
 	/** True when FACEBOOK_APP_ID and FACEBOOK_APP_SECRET are set. */
 	configured: boolean;
+	/** True when unified login is set up: one sign-in (ig_connect_account) covers posting and peer research. */
+	unified?: boolean;
 	version?: string;
 	fetchImpl?: typeof fetch;
 	now?: () => Date;
@@ -41,6 +43,14 @@ function requireConfigured(c: PeerContext): void {
 
 export async function peerResearchConnect(c: PeerContext): Promise<string> {
 	requireConfigured(c);
+	if (c.unified) {
+		const token = await createIgConnectTicket(c.kv, c.memberId);
+		return [
+			`On this deployment one Meta sign-in covers posting and peer research. Sign-in link (works once, expires in 15 minutes): ${c.origin}/instagram/connect/${token}`,
+			"",
+			"Give the user this link: they sign in with Facebook, choose their business portfolio and tick their Instagram professional account. If an Instagram account is already connected through it (ig_list_accounts), peer research already works and no new sign-in is needed.",
+		].join("\n");
+	}
 	const token = await createFbConnectTicket(c.kv, c.memberId);
 	return [
 		`Facebook sign-in link for peer research (works once, expires in 15 minutes): ${c.origin}/facebook/connect/${token}`,
@@ -91,10 +101,16 @@ export function formatPeer(a: PeerAccount): string {
 
 export async function igPeerPosts(c: PeerContext, input: z.infer<typeof peerSchemas.ig_peer_posts>): Promise<string> {
 	requireConfigured(c);
-	const link = await readResearchLink(c.kv, c.memberId, c.secret);
-	if (!link) throw new Error("Peer research isn't connected yet. Use peer_research_connect first.");
-	const now = (c.now ?? (() => new Date()))().getTime();
 	const username = cleanUsername(input.username);
+	// Unified login: the connected Instagram account's own business token reads peers.
+	const ig = new IgStore(c.kv, c.memberId, c.secret);
+	const viaUnified = (await ig.listAccounts()).find((a) => a.host === "facebook");
+	if (viaUnified) {
+		return formatPeer(await businessDiscovery(viaUnified.igUserId, await ig.token(viaUnified), username, input.limit, c.fetchImpl, c.version));
+	}
+	const link = await readResearchLink(c.kv, c.memberId, c.secret);
+	if (!link) throw new Error(c.unified ? "No Instagram account is connected yet. Use ig_connect_account first; the same sign-in turns on peer research." : "Peer research isn't connected yet. Use peer_research_connect first.");
+	const now = (c.now ?? (() => new Date()))().getTime();
 	// The Page token doesn't expire when made from a long-lived sign-in; the user token is a fallback.
 	try {
 		return formatPeer(await businessDiscovery(link.igUserId, link.pageToken, username, input.limit, c.fetchImpl, c.version));

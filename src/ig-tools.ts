@@ -8,6 +8,8 @@ import { z } from "zod";
 import {
 	captionCounts,
 	cleanUsername,
+	FB_GRAPH_HOST,
+	IG_GRAPH,
 	igRefresh,
 	InstagramClient,
 	InstagramError,
@@ -28,6 +30,7 @@ import {
 	type IgScheduledPost,
 } from "./ig-store";
 import { auditCaption, formatAudit } from "./ig-audit";
+import { DEFAULT_FB_VERSION, NO_EXPIRY } from "./facebook";
 import { Store, type ImageSource, type ScheduleMeta } from "./store";
 import { downloadImage, MAX_PUBLISH_ATTEMPTS, MAX_SCHEDULE_AHEAD_MS, MIN_SCHEDULE_LEAD_MS, parsePublishAt } from "./tools";
 
@@ -38,9 +41,13 @@ export interface IgContext {
 	origin: string;
 	/** COOKIE_ENCRYPTION_KEY. */
 	secret: string;
-	/** True when INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are set. */
+	/** True when either sign-in is set up (Instagram Login, or unified login). */
 	configured: boolean;
+	/** True when unified login (FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, FACEBOOK_LOGIN_CONFIG_ID) is the sign-in in use. */
+	unified?: boolean;
 	version?: string;
+	/** Graph API version for accounts connected through unified login. */
+	fbVersion?: string;
 	fetchImpl?: typeof fetch;
 	now?: () => Date;
 	sleep?: (ms: number) => Promise<void>;
@@ -55,12 +62,13 @@ const STALE_CLAIM_MS = 15 * 60_000;
 
 const nowMs = (c: Pick<IgContext, "now">) => (c.now ?? (() => new Date()))().getTime();
 const dateOnly = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const neverExpires = (a: Pick<IgAccount, "tokenExpiresAt">) => a.tokenExpiresAt >= NO_EXPIRY;
 const formatWhen = (iso: string) => `${iso.replace("T", " ").slice(0, 16)} UTC`;
 
 function requireConfigured(c: IgContext): void {
 	if (!c.configured) {
 		throw new Error(
-			"Instagram isn't set up on this postline deployment. The owner adds INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (from a Meta developer app with the Instagram product) as secrets and redeploys. See the README, \"Instagram\".",
+			"Instagram isn't set up on this postline deployment. The owner adds FACEBOOK_APP_ID, FACEBOOK_APP_SECRET and FACEBOOK_LOGIN_CONFIG_ID (a Meta app's unified login), or INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (older Meta apps), as secrets and redeploys. See the README, \"Instagram\".",
 		);
 	}
 }
@@ -136,6 +144,8 @@ export async function accountToken(c: Pick<IgContext, "kv" | "memberId" | "secre
 		throw new Error(`The Instagram sign-in for @${account.username} expired on ${dateOnly(account.tokenExpiresAt)}. Reconnect it with ig_connect_account.`);
 	}
 	const token = await s.token(account);
+	// Unified-login tokens can't be renewed this way; a system-user token doesn't expire.
+	if ((account.host ?? "instagram") !== "instagram") return token;
 	if (account.tokenExpiresAt - now < IG_REFRESH_WINDOW_MS && now - account.tokenIssuedAt >= 86_400_000) {
 		try {
 			const fresh = await igRefresh(token, c.fetchImpl, now);
@@ -150,12 +160,16 @@ export async function accountToken(c: Pick<IgContext, "kv" | "memberId" | "secre
 
 /** Creates the containers, waits until Instagram has them, publishes, and returns the media ID and link. */
 export async function publishImages(
-	c: Pick<IgContext, "kv" | "origin" | "version" | "fetchImpl" | "sleep">,
+	c: Pick<IgContext, "kv" | "origin" | "version" | "fbVersion" | "fetchImpl" | "sleep">,
 	token: string,
 	igUserId: string,
 	post: { caption: string; collaborators: string[]; images: Array<{ bytes: ArrayBuffer; altText: string }> },
+	host: IgAccount["host"] = "instagram",
 ): Promise<{ mediaId: string; url?: string }> {
-	const ig = new InstagramClient(token, c.version, c.fetchImpl);
+	const ig =
+		host === "facebook"
+			? new InstagramClient(token, c.fbVersion ?? DEFAULT_FB_VERSION, c.fetchImpl, FB_GRAPH_HOST)
+			: new InstagramClient(token, c.version, c.fetchImpl, IG_GRAPH);
 	const sleep = c.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
 	const published: string[] = [];
 	try {
@@ -213,6 +227,13 @@ async function describeImages(c: IgContext, d: Pick<IgDraft, "images">): Promise
 export async function igConnectAccount(c: IgContext): Promise<string> {
 	requireConfigured(c);
 	const token = await createIgConnectTicket(c.kv, c.memberId);
+	if (c.unified) {
+		return [
+			`Instagram sign-in link (works once, expires in 15 minutes): ${c.origin}/instagram/connect/${token}`,
+			"",
+			"Give the user this link. It opens Meta's business sign-in: they sign in with Facebook, choose their business portfolio and tick the Instagram professional account(s) postline may post to (and the Page if offered), then allow it. The page then lists the connected accounts. The same sign-in also turns on peer research (ig_peer_posts).",
+		].join("\n");
+	}
 	return [
 		`Instagram sign-in link (works once, expires in 15 minutes): ${c.origin}/instagram/connect/${token}`,
 		"",
@@ -228,7 +249,14 @@ export async function igListAccounts(c: IgContext): Promise<string> {
 	return [
 		`${accounts.length} Instagram account(s) connected:`,
 		...accounts.map(
-			(a) => `- @${a.username}${a.accountType ? ` (${a.accountType.toLowerCase()})` : ""}: sign-in valid until ${dateOnly(a.tokenExpiresAt)} (renewed automatically while in use)`,
+			(a) =>
+				`- @${a.username}${a.accountType ? ` (${a.accountType.toLowerCase()})` : ""}: ${
+					neverExpires(a)
+						? "business sign-in, doesn't expire (until removed in Meta's business settings)"
+						: a.host === "facebook"
+							? `sign-in valid until ${dateOnly(a.tokenExpiresAt)}; reconnect before then`
+							: `sign-in valid until ${dateOnly(a.tokenExpiresAt)} (renewed automatically while in use)`
+				}`,
 		),
 	].join("\n");
 }
@@ -240,7 +268,9 @@ export async function igDisconnectAccount(c: IgContext, input: In<"ig_disconnect
 	const waiting = (await s.listScheduled()).filter((p) => p.igUserId === account.igUserId);
 	if (waiting.length) throw new Error(`@${account.username} has ${waiting.length} scheduled post(s). Cancel them first with ig_cancel_scheduled.`);
 	await s.deleteAccount(account.igUserId);
-	return `Disconnected @${account.username}. postline no longer holds its sign-in. To revoke it on Instagram too: Instagram app → Settings → Website permissions → Apps and websites.`;
+	return account.host === "facebook"
+		? `Disconnected @${account.username}. postline no longer holds its sign-in. To revoke it on Meta's side too: Facebook → Settings → Business integrations, or the business portfolio's settings → Integrations.`
+		: `Disconnected @${account.username}. postline no longer holds its sign-in. To revoke it on Instagram too: Instagram app → Settings → Website permissions → Apps and websites.`;
 }
 
 export async function igDraftPost(c: IgContext, input: In<"ig_draft_post">): Promise<string> {
@@ -294,7 +324,7 @@ export async function igPublishPost(c: IgContext, input: In<"ig_publish_post">):
 	const images = [];
 	for (const img of draft.images) images.push({ bytes: await loadImage(c, img), altText: img.altText });
 
-	const { mediaId, url } = await publishImages(c, token, account.igUserId, { caption: draft.caption, collaborators: draft.collaborators, images });
+	const { mediaId, url } = await publishImages(c, token, account.igUserId, { caption: draft.caption, collaborators: draft.collaborators, images }, account.host);
 	await s.deleteDraft(draft.id);
 	await deleteUploads(c, draft);
 	await s.savePost({
@@ -423,6 +453,7 @@ export interface IgPublisherDeps {
 	secret: string;
 	origin: string;
 	version?: string;
+	fbVersion?: string;
 	fetchImpl?: typeof fetch;
 	now?: () => Date;
 	sleep?: (ms: number) => Promise<void>;
@@ -465,7 +496,7 @@ export async function publishDueInstagramPosts(deps: IgPublisherDeps): Promise<s
 				if (!bytes) throw new Error(`Image ${n + 1} of this post is missing from storage.`);
 				images.push({ bytes, altText: img.altText });
 			}
-			const { mediaId, url } = await publishImages(deps, token, post.igUserId, { caption: post.caption, collaborators: post.collaborators, images });
+			const { mediaId, url } = await publishImages(deps, token, post.igUserId, { caption: post.caption, collaborators: post.collaborators, images }, account.host);
 			await s.savePost({
 				mediaId,
 				igUserId: post.igUserId,

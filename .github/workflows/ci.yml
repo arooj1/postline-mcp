@@ -18,6 +18,7 @@
 #              INSTAGRAM_APP_SECRET   (optional)
 #              FACEBOOK_APP_ID        (optional; turns on peer research, read-only)
 #              FACEBOOK_APP_SECRET    (optional)
+#              FACEBOOK_LOGIN_CONFIG_ID (optional; with the two above, Instagram through unified login)
 
 name: CI
 
@@ -94,4 +95,5 @@ jobs:
           INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
           FACEBOOK_APP_ID: ${{ secrets.FACEBOOK_APP_ID }}
           FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+          FACEBOOK_LOGIN_CONFIG_ID: ${{ secrets.FACEBOOK_LOGIN_CONFIG_ID }}
         run: node scripts/deploy.mjs
