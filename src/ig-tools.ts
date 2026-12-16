@@ -31,6 +31,7 @@ import {
 } from "./ig-store";
 import { auditCaption, formatAudit } from "./ig-audit";
 import { DEFAULT_FB_VERSION, NO_EXPIRY } from "./facebook";
+import { readResearchLink } from "./ig-store";
 import { Store, type ImageSource, type ScheduleMeta } from "./store";
 import { downloadImage, MAX_PUBLISH_ATTEMPTS, MAX_SCHEDULE_AHEAD_MS, MIN_SCHEDULE_LEAD_MS, parsePublishAt } from "./tools";
 
@@ -123,6 +124,10 @@ export const igSchemas = {
 	ig_list_scheduled: z.object({}),
 	ig_cancel_scheduled: z.object({ scheduled_id: z.string().uuid() }),
 	ig_list_posts: z.object({ limit: z.number().int().min(1).max(50).default(10) }),
+	ig_post_insights: z.object({
+		account: accountField,
+		limit: z.number().int().min(1).max(25).default(10).describe("How many recent posts, newest first (1–25)."),
+	}),
 };
 
 type In<K extends keyof typeof igSchemas> = z.infer<(typeof igSchemas)[K]>;
@@ -485,6 +490,71 @@ export async function igListPosts(c: IgContext, input: In<"ig_list_posts">): Pro
 		`${posts.length} Instagram post(s) made through postline, newest first:`,
 		...full.filter(Boolean).map((p, i) => `${i + 1}. ${p!.createdAt.slice(0, 16).replace("T", " ")} UTC · @${p!.username} · ${p!.url ?? p!.mediaId}\n   ${p!.caption.replace(/\s+/g, " ").slice(0, 140)}`),
 	].join("\n");
+}
+
+// ---------- Insights (read-only) ----------
+
+const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "likes", "comments", "total_interactions", "profile_visits", "follows"];
+
+/**
+ * Numbers for the account's recent posts (any post, including ones made in the app). Reading
+ * insights needs instagram_manage_insights, which the peer research sign-in carries; the posting
+ * sign-in is tried as a fallback.
+ */
+export async function igPostInsights(c: IgContext, input: In<"ig_post_insights">): Promise<string> {
+	requireConfigured(c);
+	const s = store(c);
+	const account = await s.resolveAccount(input.account);
+	const token = await accountToken(c, account);
+	const fbVersion = c.fbVersion ?? DEFAULT_FB_VERSION;
+	const viaFacebook = account.host === "facebook";
+	const client = (t: string) =>
+		viaFacebook ? new InstagramClient(t, fbVersion, c.fetchImpl, FB_GRAPH_HOST) : new InstagramClient(t, c.version, c.fetchImpl, IG_GRAPH);
+	const media = await client(token).recentMedia(account.igUserId, input.limit);
+	if (media.length === 0) return `@${account.username} has no posts yet.`;
+
+	const research = viaFacebook ? await readResearchLink(c.kv, c.memberId, c.secret) : null;
+	const insightTokens = [
+		...(research && research.igUserId === account.igUserId ? [research.pageToken, research.userToken] : []),
+		token,
+	];
+	const lines: string[] = [];
+	let refused = 0;
+	for (const m of media) {
+		let numbers: Record<string, number> | null = null;
+		for (const t of insightTokens) {
+			try {
+				numbers = await client(t).mediaInsights(m.id, INSIGHT_METRICS);
+				break;
+			} catch {
+				// Try the next sign-in.
+			}
+		}
+		const kind = m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "carousel" : m.media_product_type === "STORY" ? "story" : "photo";
+		const first = (m.caption ?? "").replace(/\s+/g, " ").slice(0, 70);
+		const head = `- ${(m.timestamp ?? "").slice(0, 10)} · ${kind} · ${first}${first.length === 70 ? "…" : ""}${m.permalink ? `\n  ${m.permalink}` : ""}`;
+		if (!numbers) {
+			refused++;
+			lines.push(`${head}\n  likes ${m.like_count ?? "?"} · comments ${m.comments_count ?? "?"} (insights refused for this post)`);
+			continue;
+		}
+		const n = (k: string) => (numbers![k] === undefined ? "–" : String(numbers![k]));
+		const reach = numbers.reach ?? 0;
+		const keep = (numbers.saved ?? 0) + (numbers.shares ?? 0);
+		const rate = reach > 0 ? ` · saves+shares per 100 reached ${((keep / reach) * 100).toFixed(1)}` : "";
+		lines.push(
+			`${head}\n  views ${n("views")} · reach ${n("reach")} · saves ${n("saved")} · shares ${n("shares")} · likes ${n("likes")} · comments ${n("comments")} · profile visits ${n("profile_visits")} · follows ${n("follows")}${rate}`,
+		);
+	}
+	return [
+		`Numbers for @${account.username}'s ${media.length} most recent post(s), newest first (read-only):`,
+		...lines,
+		"",
+		"Reach counts accounts that saw the post; views count every time it was shown. Instagram doesn't split followers from non-followers per post through the API. New posts take a day or two to settle.",
+		refused ? `Instagram refused insights for ${refused} post(s): connect peer research (it carries the insights permission) or check the app's instagram_manage_insights permission.` : "",
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 // ---------- Cron ----------

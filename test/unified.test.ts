@@ -187,3 +187,26 @@ describe("photo stories", () => {
 		expect(await igListScheduled(c)).toContain("story (photo)");
 	});
 });
+
+describe("post insights", () => {
+	it("lists recent posts and reads insights with the research token first, skipping metrics Instagram refuses", async () => {
+		const { kv, c } = await unifiedSetup();
+		await saveResearchLink(kv, MEMBER, SECRET, { igUserId: "IG1", pageName: "Pehla Order", userToken: "USER", pageToken: "PAGE", userTokenExpiresAt: NOW + 50 * 86_400_000 });
+		const f = mockFetch([
+			(x) => (x.url.includes("/IG1/media?") ? json({ data: [{ id: "M1", caption: "How ordering works", media_type: "CAROUSEL_ALBUM", media_product_type: "FEED", timestamp: "2026-12-16T15:30:00+0000", permalink: "https://www.instagram.com/p/A/" }] }) : undefined),
+			(x) => (x.url.includes("/M1/insights") && x.url.includes("%2C") ? json({ error: { message: "metric follows not supported", code: 100 } }, 400) : undefined),
+			(x) => (x.url.includes("/M1/insights") && x.url.includes("metric=follows") ? json({ error: { message: "not supported", code: 100 } }, 400) : undefined),
+			(x) => {
+				const m = new URL(x.url).searchParams.get("metric");
+				const v: Record<string, number> = { views: 400, reach: 200, saved: 6, shares: 4, likes: 20, comments: 2, total_interactions: 32, profile_visits: 5 };
+				return x.url.includes("/M1/insights") && m && v[m] !== undefined ? json({ data: [{ name: m, total_value: { value: v[m] } }] }) : undefined;
+			},
+		]);
+		const { igPostInsights } = await import("../src/ig-tools");
+		const out = await igPostInsights({ ...c, fetchImpl: f.fetch }, { limit: 5 });
+		expect(out).toContain("views 400 · reach 200 · saves 6 · shares 4");
+		expect(out).toContain("follows –");
+		expect(out).toContain("saves+shares per 100 reached 5.0");
+		expect(f.calls.filter((x) => x.url.includes("/insights")).every((x) => x.url.includes("access_token=PAGE"))).toBe(true);
+	});
+});

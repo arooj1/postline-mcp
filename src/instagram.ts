@@ -75,6 +75,17 @@ export interface IgProfile {
 	accountType?: string;
 }
 
+export interface IgMediaItem {
+	id: string;
+	caption?: string;
+	media_type?: string;
+	media_product_type?: string;
+	timestamp?: string;
+	permalink?: string;
+	like_count?: number;
+	comments_count?: number;
+}
+
 export class InstagramClient {
 	private readonly fetch: typeof fetch;
 
@@ -154,6 +165,50 @@ export class InstagramClient {
 	async publish(igUserId: string, containerId: string): Promise<string> {
 		const d = await this.call<{ id: string }>("POST", `${igUserId}/media_publish`, { creation_id: containerId }, "publish the post");
 		return d.id;
+	}
+
+	/** The account's recent posts (any posted, not only through postline), newest first. */
+	async recentMedia(igUserId: string, limit: number): Promise<IgMediaItem[]> {
+		const d = await this.call<{ data?: IgMediaItem[] }>(
+			"GET",
+			`${igUserId}/media`,
+			{ fields: "id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count", limit: String(limit) },
+			"list your posts",
+		);
+		return d.data ?? [];
+	}
+
+	/**
+	 * Insights for one post. Instagram refuses the whole request if one metric doesn't apply to the
+	 * post type, so on a refusal each metric is asked for on its own and the ones it refuses are skipped.
+	 */
+	async mediaInsights(mediaId: string, metrics: string[]): Promise<Record<string, number>> {
+		const read = (d: { data?: Array<{ name: string; values?: Array<{ value: number }>; total_value?: { value: number } }> }) => {
+			const out: Record<string, number> = {};
+			for (const m of d.data ?? []) {
+				const v = m.total_value?.value ?? m.values?.[0]?.value;
+				if (typeof v === "number") out[m.name] = v;
+			}
+			return out;
+		};
+		try {
+			return read(await this.call("GET", `${mediaId}/insights`, { metric: metrics.join(",") }, "read the post's numbers"));
+		} catch (err) {
+			if (err instanceof InstagramError && (err.status === 401 || /sign-in/i.test(err.message))) throw err;
+			const out: Record<string, number> = {};
+			let anyOk = false;
+			let last: unknown = err;
+			for (const m of metrics) {
+				try {
+					Object.assign(out, read(await this.call("GET", `${mediaId}/insights`, { metric: m }, "read the post's numbers")));
+					anyOk = true;
+				} catch (e) {
+					last = e;
+				}
+			}
+			if (!anyOk) throw last;
+			return out;
+		}
 	}
 
 	async permalink(mediaId: string): Promise<string | undefined> {
