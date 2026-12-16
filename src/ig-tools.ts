@@ -520,14 +520,16 @@ export async function igPostInsights(c: IgContext, input: In<"ig_post_insights">
 	];
 	const lines: string[] = [];
 	let refused = 0;
+	const reasons = new Set<string>();
 	for (const m of media) {
 		let numbers: Record<string, number> | null = null;
 		for (const t of insightTokens) {
 			try {
 				numbers = await client(t).mediaInsights(m.id, INSIGHT_METRICS);
 				break;
-			} catch {
-				// Try the next sign-in.
+			} catch (err) {
+				// Keep Meta's reason (never the token) and try the next sign-in.
+				reasons.add(err instanceof Error ? err.message : String(err));
 			}
 		}
 		const kind = m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "carousel" : m.media_product_type === "STORY" ? "story" : "photo";
@@ -551,7 +553,9 @@ export async function igPostInsights(c: IgContext, input: In<"ig_post_insights">
 		...lines,
 		"",
 		"Reach counts accounts that saw the post; views count every time it was shown. Instagram doesn't split followers from non-followers per post through the API. New posts take a day or two to settle.",
-		refused ? `Instagram refused insights for ${refused} post(s): connect peer research (it carries the insights permission) or check the app's instagram_manage_insights permission.` : "",
+		refused
+			? `Instagram refused insights for ${refused} post(s). Meta's reason: ${[...reasons].slice(0, 3).join(" | ") || "none given"}. For a business sign-in, the Facebook Login for Business configuration must include instagram_manage_insights; for Instagram Login, instagram_business_manage_insights.`
+			: "",
 	]
 		.filter(Boolean)
 		.join("\n");

@@ -57,7 +57,7 @@ const unifiedConfigured = (env: Env) =>
 	!legacyIgConfigured(env) && !!(env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() && env.FACEBOOK_LOGIN_CONFIG_ID?.trim());
 const igConfigured = (env: Env) => legacyIgConfigured(env) || unifiedConfigured(env);
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
