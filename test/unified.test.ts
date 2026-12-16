@@ -163,3 +163,27 @@ describe("peer research through unified login", () => {
 		expect(f.calls[0].url).toContain("access_token=PAGE");
 	});
 });
+
+describe("photo stories", () => {
+	it("drafts a story with no caption, publishes it as media_type STORIES, and can be scheduled", async () => {
+		const { kv, c, f } = await unifiedSetup();
+		const { igDraftStory, igSchedulePost, igListScheduled } = await import("../src/ig-tools");
+		const store = new Store(kv, MEMBER);
+		const id = await store.saveUploadedImage(JPEG(), "story.jpg", "image/jpeg");
+		const preview = await igDraftStory(c, { image: { upload_id: id }, note: "Post 2 reshare" });
+		expect(preview).toContain("DRAFT STORY");
+		expect(preview).toContain("link stickers");
+		const draftId = preview.match(/draft_id: (\S+)/)![1];
+		expect(await igPublishPost(c, { draft_id: draftId })).toContain("(story, visible for 24 hours)");
+		const create = f.calls.find((x) => x.method === "POST" && x.url.endsWith("/media"))!;
+		const body = new URLSearchParams(create.body ?? "");
+		expect(body.get("media_type")).toBe("STORIES");
+		expect(body.get("caption")).toBeNull();
+		expect(body.get("alt_text")).toBeNull();
+
+		const id2 = await store.saveUploadedImage(JPEG(), "story2.jpg", "image/jpeg");
+		const d2 = (await igDraftStory(c, { image: { upload_id: id2 } })).match(/draft_id: (\S+)/)![1];
+		await igSchedulePost(c, { draft_id: d2, publish_at: "2026-12-16T21:00:00+05:00" });
+		expect(await igListScheduled(c)).toContain("story (photo)");
+	});
+});

@@ -32,8 +32,12 @@ export interface IgAccount {
 	host?: IgHost;
 }
 
+/** A feed post (photo or carousel) or a photo story. Missing means "post". */
+export type IgKind = "post" | "story";
+
 export interface IgDraft {
 	id: string;
+	kind?: IgKind;
 	igUserId: string;
 	username: string;
 	caption: string;
@@ -44,6 +48,7 @@ export interface IgDraft {
 
 export interface IgScheduledPost {
 	id: string;
+	kind?: IgKind;
 	memberId: string;
 	igUserId: string;
 	username: string;
@@ -61,6 +66,7 @@ export interface IgScheduledPost {
 
 export interface IgPostRecord {
 	mediaId: string;
+	kind?: IgKind;
 	igUserId: string;
 	username: string;
 	url?: string;

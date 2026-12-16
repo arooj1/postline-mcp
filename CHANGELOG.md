@@ -2,6 +2,11 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] — 2026-12-15
+
+### Added
+- **Instagram photo stories:** `ig_draft_story` (31 tools) prepares a one-photo story (JPEG; 9:16 fills the screen) for approval; `ig_publish_post` and `ig_schedule_post` publish or schedule it like a post, using `media_type=STORIES`. Stories take no caption, alt text or Collab through the API, and link stickers, polls and music can't be added, which the preview says.
+
 ## [1.5.2] — 2026-12-15
 
 ### Fixed

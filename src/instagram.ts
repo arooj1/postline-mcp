@@ -132,6 +132,12 @@ export class InstagramClient {
 		return d.id;
 	}
 
+	/** A photo story. Stories take no caption, alt text or collaborators through the API. */
+	async createStoryContainer(igUserId: string, input: { imageUrl: string }): Promise<string> {
+		const d = await this.call<{ id: string }>("POST", `${igUserId}/media`, { image_url: input.imageUrl, media_type: "STORIES" }, "prepare the story");
+		return d.id;
+	}
+
 	async createCarouselContainer(igUserId: string, input: { children: string[]; caption?: string; collaborators?: string[] }): Promise<string> {
 		const params: Record<string, string> = { media_type: "CAROUSEL", children: input.children.join(",") };
 		if (input.caption) params.caption = input.caption;

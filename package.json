@@ -1,6 +1,6 @@
 {
 	"name": "postline-mcp",
-	"version": "1.5.2",
+	"version": "1.6.0",
 	"description": "Open-source MCP connector for publishing to your own LinkedIn profile (and, optionally, your own Instagram accounts) from Claude, using only the official APIs.",
 	"license": "MIT",
 	"author": "Arooj Qureshi",
