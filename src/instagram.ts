@@ -14,7 +14,7 @@
 export const IG_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
 export const IG_TOKEN_URL = "https://api.instagram.com/oauth/access_token";
 export const IG_GRAPH = "https://graph.instagram.com";
-export const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish";
+export const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights";
 export const DEFAULT_IG_VERSION = "v26.0";
 export const FB_GRAPH_HOST = "https://graph.facebook.com";
 

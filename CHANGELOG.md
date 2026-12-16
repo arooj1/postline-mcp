@@ -2,6 +2,12 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] — 2026-12-16
+
+### Fixed
+- **`ig_post_insights` hid Meta's reason** when insights were refused, and always pointed at peer research. It now shows Meta's actual error and which permission each sign-in route needs.
+- **Instagram Login** now asks for `instagram_business_manage_insights`, so accounts connected that way can read their numbers (reconnect once).
+
 ## [1.7.0] — 2026-12-16
 
 ### Added
