@@ -3,7 +3,7 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.6.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Version 1.7.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -24,7 +24,7 @@ including this file.
 
 ## Layout
 
-`src/index.ts` (routing, the 31 tools, cron publisher), `src/linkedin.ts` (the only file that
+`src/index.ts` (routing, the 32 tools, cron publisher), `src/linkedin.ts` (the only file that
 talks to LinkedIn; fix API changes here), `src/tools.ts` (tool logic, no Cloudflare
 dependencies so it is unit-testable), `src/store.ts` (KV), `src/linkedin-handler.ts` (sign-in
 pages), `src/importer.ts` + `src/import-page.ts` (history import), `src/crypto.ts`, `src/feed.ts` (optional public website feed at `/feed.json`),
@@ -98,7 +98,7 @@ system-user token (code 10), so v1.5.2 adds `FACEBOOK_RESEARCH_CONFIG_ID` (a use
 configuration) for peer research. Publishing not yet tried live.
 **Peer research** (same release, optional, read-only): `src/facebook.ts` + `src/peer-tools.ts`, tools `peer_research_connect` and `ig_peer_posts` (Instagram Business Discovery through Facebook Login for Business and a Page linked to the user's Instagram account; secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, var `FACEBOOK_VERSION` default `v25.0`; nothing read is stored; tests `test/peer.test.ts`).
 Scope: JPEG photo and 2–10 image carousels, photo stories (v1.6.0, `ig_draft_story`, no link stickers through the API), alt text, up to 3 Collab invites, now or
-scheduled. Not built: Reels, video stories, insights, comments. Unit-tested; **awaiting its first live run**
+scheduled. Read-only post insights (v1.7.0, `ig_post_insights`). Not built: Reels, video stories, comments. Unit-tested; **awaiting its first live run**
 (needs the Meta app set up by the owner).
 
 ## Keeping this file current

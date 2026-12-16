@@ -70,7 +70,7 @@ flowchart TB
         direction TB
         index["index.ts<br/><i>front door and routing</i>"]
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
-        tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 31 tools</i>"]
+        tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 32 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
@@ -189,6 +189,7 @@ Instagram tools (only when the deployment has an Instagram app set up; see [Inst
 | `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
 | `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
 | `ig_disconnect_account` | Removes postline's sign-in for one account | No |
+| `ig_post_insights` | Read-only: views, reach, saves, shares, likes, comments, profile visits and follows for the account's recent posts (including ones posted in the app); reads with the peer research sign-in, which carries the insights permission | Yes |
 | `ig_draft_story` | Prepares a one-photo story (JPEG, 9:16 fills the screen); no caption, and the API can't add link stickers, polls or music, so words go on the image; returns a preview and a `draft_id`, published or scheduled with the same tools as posts | No |
 | `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview, a caption check (hook length, hashtags, bait, links, alt text) and a `draft_id` | No |
 | `ig_publish_post` | Publishes an approved draft now | Yes |

@@ -2,6 +2,11 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] — 2026-12-16
+
+### Added
+- **`ig_post_insights`** (32 tools, read-only): numbers for the connected account's recent Instagram posts, including ones posted in the app: views, reach, saves, shares, likes, comments, profile visits, follows, and saves plus shares per 100 reached. Reads with the peer research sign-in first (it carries `instagram_manage_insights`), then the posting sign-in; skips metrics Instagram refuses for a post type.
+
 ## [1.6.0] — 2026-12-15
 
 ### Added
