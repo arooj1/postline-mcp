@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { memoryKV, mockFetch } from "./helpers";
 import { debugToken, NO_EXPIRY, unifiedAuthorizeUrl, unifiedExchangeCode, unifiedInstagramAccounts } from "../src/facebook";
-import { IgStore } from "../src/ig-store";
+import { IgStore, saveResearchLink } from "../src/ig-store";
 import { accountToken, igConnectAccount, igDraftPost, igListAccounts, igPublishPost, refreshInstagramTokens, type IgContext } from "../src/ig-tools";
 import { igPeerPosts, peerResearchConnect, type PeerContext } from "../src/peer-tools";
 import { Store } from "../src/store";
@@ -141,5 +141,25 @@ describe("peer research through unified login", () => {
 		const kv = memoryKV();
 		const p: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true };
 		expect(await peerResearchConnect(p)).toContain("https://postline.example/instagram/connect/");
+	});
+
+	it("explains the fix when Meta refuses the system-user token (code 10)", async () => {
+		const kv = memoryKV();
+		await new IgStore(kv, MEMBER, SECRET).saveAccount({ igUserId: "IG1", username: "pehlaorder_", accessToken: "SUAT", expiresAt: NO_EXPIRY, issuedAt: NOW, host: "facebook" });
+		const f = mockFetch([() => json({ error: { message: "(#10) Application does not have permission for this action", code: 10 } }, 403)]);
+		const base: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true, fetchImpl: f.fetch };
+		await expect(igPeerPosts(base, { username: "nike", limit: 3 })).rejects.toThrow(/FACEBOOK_RESEARCH_CONFIG_ID/);
+		await expect(igPeerPosts({ ...base, researchConfig: true }, { username: "nike", limit: 3 })).rejects.toThrow(/peer_research_connect/);
+	});
+
+	it("with a research configuration, uses its own sign-in link and its Page token first", async () => {
+		const kv = memoryKV();
+		await new IgStore(kv, MEMBER, SECRET).saveAccount({ igUserId: "IG1", username: "pehlaorder_", accessToken: "SUAT", expiresAt: NO_EXPIRY, issuedAt: NOW, host: "facebook" });
+		await saveResearchLink(kv, MEMBER, SECRET, { igUserId: "IG1", pageName: "Pehla Order", userToken: "USER", pageToken: "PAGE", userTokenExpiresAt: NOW + 50 * 86_400_000 });
+		const f = mockFetch([(c) => (c.url.includes("business_discovery") ? json({ business_discovery: { username: "peer", followers_count: 10, media: { data: [] } } }) : undefined)]);
+		const p: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true, researchConfig: true, fetchImpl: f.fetch, now: () => new Date(NOW) };
+		expect(await peerResearchConnect(p)).toContain("https://postline.example/facebook/connect/");
+		await igPeerPosts(p, { username: "peer", limit: 3 });
+		expect(f.calls[0].url).toContain("access_token=PAGE");
 	});
 });

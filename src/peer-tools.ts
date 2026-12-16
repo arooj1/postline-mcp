@@ -18,8 +18,10 @@ export interface PeerContext {
 	secret: string;
 	/** True when FACEBOOK_APP_ID and FACEBOOK_APP_SECRET are set. */
 	configured: boolean;
-	/** True when unified login is set up: one sign-in (ig_connect_account) covers posting and peer research. */
+	/** True when unified login is set up for posting. */
 	unified?: boolean;
+	/** True when FACEBOOK_RESEARCH_CONFIG_ID is set: peer research has its own user-token sign-in. */
+	researchConfig?: boolean;
 	version?: string;
 	fetchImpl?: typeof fetch;
 	now?: () => Date;
@@ -43,7 +45,7 @@ function requireConfigured(c: PeerContext): void {
 
 export async function peerResearchConnect(c: PeerContext): Promise<string> {
 	requireConfigured(c);
-	if (c.unified) {
+	if (c.unified && !c.researchConfig) {
 		const token = await createIgConnectTicket(c.kv, c.memberId);
 		return [
 			`On this deployment one Meta sign-in covers posting and peer research. Sign-in link (works once, expires in 15 minutes): ${c.origin}/instagram/connect/${token}`,
@@ -102,14 +104,28 @@ export function formatPeer(a: PeerAccount): string {
 export async function igPeerPosts(c: PeerContext, input: z.infer<typeof peerSchemas.ig_peer_posts>): Promise<string> {
 	requireConfigured(c);
 	const username = cleanUsername(input.username);
-	// Unified login: the connected Instagram account's own business token reads peers.
-	const ig = new IgStore(c.kv, c.memberId, c.secret);
-	const viaUnified = (await ig.listAccounts()).find((a) => a.host === "facebook");
-	if (viaUnified) {
-		return formatPeer(await businessDiscovery(viaUnified.igUserId, await ig.token(viaUnified), username, input.limit, c.fetchImpl, c.version));
-	}
 	const link = await readResearchLink(c.kv, c.memberId, c.secret);
-	if (!link) throw new Error(c.unified ? "No Instagram account is connected yet. Use ig_connect_account first; the same sign-in turns on peer research." : "Peer research isn't connected yet. Use peer_research_connect first.");
+	if (!link) {
+		// No research sign-in: try the posting account's business token. Meta often refuses
+		// Business Discovery for system-user tokens (code 10); then say how to fix it.
+		const ig = new IgStore(c.kv, c.memberId, c.secret);
+		const viaUnified = (await ig.listAccounts()).find((a) => a.host === "facebook");
+		if (!viaUnified) {
+			throw new Error(c.unified ? "No Instagram account is connected yet. Use ig_connect_account first." : "Peer research isn't connected yet. Use peer_research_connect first.");
+		}
+		try {
+			return formatPeer(await businessDiscovery(viaUnified.igUserId, await ig.token(viaUnified), username, input.limit, c.fetchImpl, c.version));
+		} catch (err) {
+			if (err instanceof InstagramError && /isn't allowed/.test(err.message)) {
+				throw new Error(
+					c.researchConfig
+						? "Meta doesn't let the posting sign-in read other accounts. Use peer_research_connect to make the separate read-only sign-in, then try again."
+						: "Meta doesn't let the posting sign-in (a system-user token) read other accounts. The owner adds a second Facebook Login for Business configuration with a user access token as FACEBOOK_RESEARCH_CONFIG_ID (README, \"Peer research\"), then peer_research_connect.",
+				);
+			}
+			throw err;
+		}
+	}
 	const now = (c.now ?? (() => new Date()))().getTime();
 	// The Page token doesn't expire when made from a long-lived sign-in; the user token is a fallback.
 	try {

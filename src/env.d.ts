@@ -19,6 +19,10 @@ interface OptionalSecrets {
 	// made under the Instagram use case. With the two FACEBOOK_ values above it turns on Instagram
 	// publishing and peer research through one sign-in. Ignored when INSTAGRAM_APP_ID is set.
 	FACEBOOK_LOGIN_CONFIG_ID?: string;
+	// Peer research on newer Meta apps: a second Facebook Login for Business configuration with a
+	// *user* access token (instagram_basic, pages_show_list, pages_read_engagement,
+	// business_management). Business Discovery refuses unified login's system-user token.
+	FACEBOOK_RESEARCH_CONFIG_ID?: string;
 	// Graph API version for Facebook Login, e.g. v25.0. Unset uses the default in src/facebook.ts.
 	FACEBOOK_VERSION?: string;
 }

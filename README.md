@@ -325,7 +325,9 @@ Without either set of secrets the Instagram tools just say Instagram isn't set u
 
 To see what similar businesses post, `ig_peer_posts` reads another Instagram **Business or Creator** account's public profile numbers and recent posts (caption, hashtags, type, date, likes, comments, Reels views) through Instagram's official **Business Discovery**. It is read-only: nothing is posted, followed or liked, and nothing it reads is stored. Personal and age-gated accounts return nothing, and Instagram doesn't offer hashtag post counts.
 
-With **unified login**, the Instagram account you connected is used for this; no second sign-in. With **Instagram login** (older apps), peer research has its own Facebook sign-in:
+With **unified login**, Meta refuses Business Discovery for the posting sign-in's system-user token (error code 10). Peer research then needs its own read-only sign-in with a *user* token: in the same Meta app, under **Facebook Login for Business → Configurations**, create a configuration with **User access token**, the permissions `instagram_basic`, `pages_show_list`, `pages_read_engagement` and `business_management`, and your Page and Instagram account as assets. Put its ID in the secret `FACEBOOK_RESEARCH_CONFIG_ID`, redeploy, and ask Claude to *connect peer research* (needs a Facebook Page linked to the Instagram account).
+
+With **Instagram login** (older apps), peer research has its own Facebook sign-in with classic permissions:
 1. Make a Facebook Page and link your Instagram account to it (Page settings → Linked accounts → Instagram).
 2. In the Meta app, add **Facebook Login for Business**; under its settings add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/facebook/callback`.
 3. Copy the app's **App ID** and **App secret** (App settings → Basic) into `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` and redeploy.
@@ -379,6 +381,7 @@ flowchart LR
    | Secret | `FACEBOOK_APP_ID` | optional: Meta app → App settings → Basic (unified login, peer research) |
    | Secret | `FACEBOOK_APP_SECRET` | optional: same page |
    | Secret | `FACEBOOK_LOGIN_CONFIG_ID` | optional: the Configuration ID under API setup with Unified login (Instagram on newer Meta apps) |
+   | Secret | `FACEBOOK_RESEARCH_CONFIG_ID` | optional: a user-token configuration for peer research on newer Meta apps |
 
    Deploys only run once `MCP_RESOURCE` is set, so forks never deploy by accident.
 4. **Deploy.** Actions tab → **CI** → *Run workflow* (or push to `main`).
