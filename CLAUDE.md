@@ -3,7 +3,9 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.7.1; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Optionally it also posts to the owner's Instagram Business or Creator accounts and
+reads their post insights (see Instagram below). Version 1.7.1; copyright Arooj Qureshi. Not
+affiliated with LinkedIn or Meta.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -100,6 +102,15 @@ configuration) for peer research. Publishing not yet tried live.
 Scope: JPEG photo and 2–10 image carousels, photo stories (v1.6.0, `ig_draft_story`, no link stickers through the API), alt text, up to 3 Collab invites, now or
 scheduled. Read-only post insights (v1.7.0, `ig_post_insights`; v1.7.1 shows Meta's reason when refused; live 2026-12-16 once the peer research configuration included instagram_manage_insights; Meta returned code 10 until then). Not built: Reels, video stories, comments. Unit-tested; **awaiting its first live run**
 (needs the Meta app set up by the owner).
+
+## README style (2026-12-16)
+
+The README is a showcase, not only reference docs. Its top keeps: the platform strip
+(`LinkedIn ✅ · Instagram ✅ · What's next? 🤔` with a link to suggest the next platform), a
+short first-person intro, "What you can ask Claude" (plain-language example prompts), and an
+"At a glance" table comparing platforms. Technical detail sits below. When a platform or a
+major feature is added, update the strip, the examples, the glance table, the per-platform
+capability table, the roadmap and "What's next?" in the same change.
 
 ## Keeping this file current
 
