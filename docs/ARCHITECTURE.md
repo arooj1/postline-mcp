@@ -28,7 +28,7 @@ Your LinkedIn token never goes to Claude. Claude only holds a key to your Worker
 | File | Role | Think of it as |
 |---|---|---|
 | `wrangler.jsonc` | Worker settings: name, entry file, variables, KV storage, required secrets | The deployment recipe |
-| `src/index.ts` | Entry point. Routes every request, registers the 30 tools (19 LinkedIn, 9 optional Instagram, 2 optional peer research), and runs the scheduled publisher (cron) | The front door |
+| `src/index.ts` | Entry point. Routes every request, registers the 31 tools (19 LinkedIn, 10 optional Instagram, 2 optional peer research), and runs the scheduled publisher (cron) | The front door |
 | `src/linkedin-handler.ts` | The sign-in pages: consent screen, redirect to LinkedIn, callback | The reception desk |
 | `src/workers-oauth-utils.ts` | Security helpers from Cloudflare: CSRF tokens, cookies, state, consent HTML | The locks on the doors |
 | `src/tools.ts` | What each tool does, plus input rules (schemas) | The job descriptions |
@@ -78,7 +78,7 @@ Read it bottom-up.
 **`createServer()` (line 36)** runs on each `/mcp` request:
 1. It reads the signed-in member's **props**: `memberId`, `name`, `accessToken`, `expiresAt`. These were saved at sign-in and are decrypted by the library.
 2. It builds a `ToolContext` holding those props, a `Store` for that member, and a `LinkedInClient` using that member's token.
-3. It registers the 30 tools (the Instagram and peer research ones say "not set up" unless their secrets exist). Each registration has:
+3. It registers the 31 tools (the Instagram and peer research ones say "not set up" unless their secrets exist). Each registration has:
    - a **name** (`draft_post`)
    - a **description** Claude reads to decide when to use it, including rules like "only publish after explicit approval"
    - an **input schema** from `tools.ts`
@@ -241,6 +241,7 @@ Files: `src/instagram.ts` (the only file that talks to Instagram: sign-in exchan
 - **Publish:** each JPEG goes to `igpub:<random>` (1 hour) and is served at `/ig-media/<random>.jpg`; containers are created from those URLs (carousel: one per image with `is_carousel_item`, then `media_type=CAROUSEL` with `children`); the container's `status_code` is checked until `FINISHED`; then `media_publish`; the public copies are deleted in a `finally`. The token goes in the POST body, never the URL.
 - **Schedule:** images are frozen at `igmedia:<memberId>:<id>:<n>` with the record at `igsched:<memberId>:<id>` (status in list metadata, like LinkedIn's). The cron publishes due ones with the same claim, retry (3 tries for 429/5xx) and failure rules.
 - **Renewal:** a token within 20 days of expiry and over a day old is renewed when used, and the 03:00 UTC cron run renews any that need it (one KV list a day).
+- **Stories (v1.6.0):** `ig_draft_story` saves a draft with `kind: "story"` (one JPEG, no caption, no alt text, no Collab); `ig_publish_post` and `ig_schedule_post` handle it, creating a container with `media_type=STORIES`. Drafts, scheduled posts and the post record carry `kind`; missing means a feed post.
 - **Caption check** (`src/ig-audit.ts`): `ig_draft_post` appends a "caption check" to the preview: things to fix (long hook, hashtag walls, engagement bait, stock openers) and things worth a look (links in captions aren't clickable, short alt text, emoji and em-dash density). Warnings only; the user decides.
 - **Unified login (v1.5.1, newer Meta apps).** When `INSTAGRAM_APP_ID` isn't set and `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` and `FACEBOOK_LOGIN_CONFIG_ID` are, `/instagram/connect/<token>` redirects to `facebook.com/<v>/dialog/oauth` with `config_id` (no scopes, `override_default_response_type=true`) and `redirect_uri` `/facebook/callback`. The callback sees the `igconnect` ticket, swaps the code (`graph.facebook.com/oauth/access_token`), reads the token with `debug_token` (app token `appId|appSecret`), and finds the Instagram accounts in three places: `/me/assigned_instagram_accounts`, the account IDs in the token's granted permissions, and `/me/accounts` Pages with a linked account. `/me` is never treated as an Instagram account (for a system-user token it is the system user). Each account is saved with `host: "facebook"` and the same encrypted token; publishing then uses `graph.facebook.com/<FACEBOOK_VERSION>` with the same container calls. A system-user token doesn't expire, so it is stored with a far-future expiry and never renewed.
 - Tests: `test/instagram.test.ts` and `test/unified.test.ts` (fake Instagram, fake Facebook and fake KV, like the LinkedIn tests).

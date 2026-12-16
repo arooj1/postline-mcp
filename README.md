@@ -70,7 +70,7 @@ flowchart TB
         direction TB
         index["index.ts<br/><i>front door and routing</i>"]
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
-        tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 30 tools</i>"]
+        tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 31 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
@@ -189,6 +189,7 @@ Instagram tools (only when the deployment has an Instagram app set up; see [Inst
 | `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
 | `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
 | `ig_disconnect_account` | Removes postline's sign-in for one account | No |
+| `ig_draft_story` | Prepares a one-photo story (JPEG, 9:16 fills the screen); no caption, and the API can't add link stickers, polls or music, so words go on the image; returns a preview and a `draft_id`, published or scheduled with the same tools as posts | No |
 | `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview, a caption check (hook length, hashtags, bait, links, alt text) and a `draft_id` | No |
 | `ig_publish_post` | Publishes an approved draft now | Yes |
 | `ig_schedule_post` | Schedules an approved draft; images and caption frozen as previewed | Later, at that time |
@@ -300,7 +301,7 @@ The same Worker can publish to Instagram Business or Creator accounts you own, w
 
 How a post goes out: Instagram only takes images from a public address, so at publish time your Worker puts each JPEG at a random, unguessable address (`/ig-media/<random>.jpg`), Instagram downloads it, and the Worker deletes it straight after (it expires within an hour anyway). Carousels are one container per image plus a carousel container.
 
-Limits that come from Instagram: JPEG only; 1 to 10 images (carousels are cropped to the first image's shape, 4:5 portrait fills the feed); caption up to 2,200 characters, 30 hashtags and 20 mentions; up to 3 Collab accounts, who must accept the invite (invites sent through the API don't always notify them, so tell them); about 100 API posts per account per 24 hours.
+Limits that come from Instagram: JPEG only; 1 to 10 images (carousels are cropped to the first image's shape, 4:5 portrait fills the feed); caption up to 2,200 characters, 30 hashtags and 20 mentions; up to 3 Collab accounts, who must accept the invite (invites sent through the API don't always notify them, so tell them); about 100 API posts per account per 24 hours. Stories: one JPEG each, shown 24 hours; no caption, link sticker, poll or music through the API.
 
 **Which sign-in your Meta app gets.** Meta apps created since 2026 only offer **unified login** (the Instagram use case shows "API setup with Instagram login is not available for newer apps"). Older apps may still offer **Instagram login**. postline supports both; set up the one your app shows.
 

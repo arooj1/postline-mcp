@@ -60,6 +60,8 @@ const STATUS_TRIES = 6;
 const STATUS_WAIT_MS = 2_000;
 const STALE_CLAIM_MS = 15 * 60_000;
 
+const typeLabel = (p: { kind?: IgDraft["kind"]; images: unknown[] }) =>
+	p.kind === "story" ? "story (photo)" : p.images.length === 1 ? "photo" : `carousel of ${p.images.length}`;
 const nowMs = (c: Pick<IgContext, "now">) => (c.now ?? (() => new Date()))().getTime();
 const dateOnly = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const neverExpires = (a: Pick<IgAccount, "tokenExpiresAt">) => a.tokenExpiresAt >= NO_EXPIRY;
@@ -102,6 +104,16 @@ export const igSchemas = {
 			.max(MAX_COLLABORATORS)
 			.default([])
 			.describe(`Up to ${MAX_COLLABORATORS} accounts invited as Collab co-authors (@username). Each must accept the invite before the post shows on their profile.`),
+	}),
+	ig_draft_story: z.object({
+		account: accountField,
+		image: z
+			.object({
+				upload_id: z.string().uuid().optional().describe("The upload_id of a JPEG the user uploaded through create_image_upload_link."),
+				url: z.string().url().optional().describe("Or: a public https URL of a JPEG, up to 8 MB."),
+			})
+			.describe("One JPEG. 9:16 portrait (1080 × 1920) fills the screen; other shapes get bars."),
+		note: z.string().max(300).optional().describe("Optional: what the story is for, shown only in the preview (stories have no caption)."),
 	}),
 	ig_publish_post: z.object({ draft_id: z.string().uuid().describe("The draft_id from ig_draft_post, after the user approved the preview.") }),
 	ig_schedule_post: z.object({
@@ -163,7 +175,7 @@ export async function publishImages(
 	c: Pick<IgContext, "kv" | "origin" | "version" | "fbVersion" | "fetchImpl" | "sleep">,
 	token: string,
 	igUserId: string,
-	post: { caption: string; collaborators: string[]; images: Array<{ bytes: ArrayBuffer; altText: string }> },
+	post: { caption: string; collaborators: string[]; images: Array<{ bytes: ArrayBuffer; altText: string }>; kind?: IgDraft["kind"] },
 	host: IgAccount["host"] = "instagram",
 ): Promise<{ mediaId: string; url?: string }> {
 	const ig =
@@ -180,7 +192,9 @@ export async function publishImages(
 			urls.push(`${c.origin}/ig-media/${t}.jpg`);
 		}
 		let container: string;
-		if (post.images.length === 1) {
+		if (post.kind === "story") {
+			container = await ig.createStoryContainer(igUserId, { imageUrl: urls[0] });
+		} else if (post.images.length === 1) {
 			container = await ig.createImageContainer(igUserId, {
 				imageUrl: urls[0],
 				altText: post.images[0].altText,
@@ -313,6 +327,31 @@ export async function igDraftPost(c: IgContext, input: In<"ig_draft_post">): Pro
 	].join("\n");
 }
 
+export async function igDraftStory(c: IgContext, input: In<"ig_draft_story">): Promise<string> {
+	requireConfigured(c);
+	const s = store(c);
+	const account = await s.resolveAccount(input.account);
+	const img = input.image;
+	if (!!img.upload_id === !!img.url) throw new Error("The story image needs either upload_id or url (not both).");
+	if (img.url && !img.url.startsWith("https://")) throw new Error("Image URLs must start with https://.");
+	// Stories carry no alt text through the API; the note is kept in its place for the preview only.
+	const note = input.note?.trim() || "story";
+	const images: ImageSource[] = [img.upload_id ? { uploadId: img.upload_id, altText: note } : { url: img.url!, altText: note }];
+	await loadImage(c, images[0]);
+	const draft = await s.saveDraft({ kind: "story", igUserId: account.igUserId, username: account.username, caption: "", images, collaborators: [] });
+	return [
+		"DRAFT STORY — not on Instagram yet.",
+		`draft_id: ${draft.id}`,
+		`Account: @${account.username}`,
+		"Type: photo story (shows for 24 hours; no caption)",
+		...(await describeImages(c, draft)).map((l) => l.replace("alt text", "note")),
+		"",
+		"What the API can't add: link stickers, polls, music, mentions or text stickers. Put any words on the image itself. A story that needs a tappable link (a shop) is better posted from the phone with a link sticker.",
+		"",
+		"Show this preview to the user. Publish only after their explicit OK, with ig_publish_post (now) or ig_schedule_post (later). Drafts last 24 hours.",
+	].join("\n");
+}
+
 export async function igPublishPost(c: IgContext, input: In<"ig_publish_post">): Promise<string> {
 	requireConfigured(c);
 	const s = store(c);
@@ -324,11 +363,12 @@ export async function igPublishPost(c: IgContext, input: In<"ig_publish_post">):
 	const images = [];
 	for (const img of draft.images) images.push({ bytes: await loadImage(c, img), altText: img.altText });
 
-	const { mediaId, url } = await publishImages(c, token, account.igUserId, { caption: draft.caption, collaborators: draft.collaborators, images }, account.host);
+	const { mediaId, url } = await publishImages(c, token, account.igUserId, { caption: draft.caption, collaborators: draft.collaborators, images, kind: draft.kind }, account.host);
 	await s.deleteDraft(draft.id);
 	await deleteUploads(c, draft);
 	await s.savePost({
 		mediaId,
+		kind: draft.kind,
 		igUserId: account.igUserId,
 		username: account.username,
 		url,
@@ -338,7 +378,7 @@ export async function igPublishPost(c: IgContext, input: In<"ig_publish_post">):
 		createdAt: new Date(nowMs(c)).toISOString(),
 	});
 	return [
-		`PUBLISHED on Instagram as @${account.username}.`,
+		`PUBLISHED on Instagram as @${account.username}${draft.kind === "story" ? " (story, visible for 24 hours)" : ""}.`,
 		url ? `Link: ${url}` : `Media ID: ${mediaId}`,
 		draft.collaborators.length ? `Collab invites sent to ${draft.collaborators.map((u) => "@" + u).join(", ")}; they show on the post once accepted (ask them to check their activity, since invites sent this way don't always notify).` : "",
 	]
@@ -381,6 +421,7 @@ export async function igSchedulePost(c: IgContext, input: In<"ig_schedule_post">
 	}
 	const post: IgScheduledPost = {
 		id,
+		kind: draft.kind,
 		memberId: c.memberId,
 		igUserId: account.igUserId,
 		username: account.username,
@@ -418,7 +459,7 @@ export async function igListScheduled(c: IgContext): Promise<string> {
 			return [
 				`${i + 1}. ${formatWhen(p.publishAt)} — ${status} — @${p.username}`,
 				`   scheduled_id: ${p.id}`,
-				`   ${p.images.length === 1 ? "photo" : `carousel of ${p.images.length}`} · ${p.caption.replace(/\s+/g, " ").slice(0, 120)}`,
+				`   ${typeLabel(p)} · ${p.caption.replace(/\s+/g, " ").slice(0, 120)}`,
 			].join("\n");
 		}),
 	].join("\n");
@@ -496,9 +537,10 @@ export async function publishDueInstagramPosts(deps: IgPublisherDeps): Promise<s
 				if (!bytes) throw new Error(`Image ${n + 1} of this post is missing from storage.`);
 				images.push({ bytes, altText: img.altText });
 			}
-			const { mediaId, url } = await publishImages(deps, token, post.igUserId, { caption: post.caption, collaborators: post.collaborators, images }, account.host);
+			const { mediaId, url } = await publishImages(deps, token, post.igUserId, { caption: post.caption, collaborators: post.collaborators, images, kind: post.kind }, account.host);
 			await s.savePost({
 				mediaId,
+				kind: post.kind,
 				igUserId: post.igUserId,
 				username: post.username,
 				url,

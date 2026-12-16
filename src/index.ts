@@ -10,6 +10,7 @@ import {
 	igConnectAccount,
 	igDisconnectAccount,
 	igDraftPost,
+	igDraftStory,
 	igListAccounts,
 	igListPosts,
 	igListScheduled,
@@ -55,7 +56,7 @@ const unifiedConfigured = (env: Env) =>
 	!legacyIgConfigured(env) && !!(env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() && env.FACEBOOK_LOGIN_CONFIG_ID?.trim());
 const igConfigured = (env: Env) => legacyIgConfigured(env) || unifiedConfigured(env);
 
-const VERSION = "1.5.2";
+const VERSION = "1.6.0";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -358,6 +359,17 @@ function createServer() {
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 		},
 		async (input) => run(() => igDraftPost(ig, input)),
+	);
+	server.registerTool(
+		"ig_draft_story",
+		{
+			title: "Draft an Instagram story",
+			description:
+				"Prepares a one-photo Instagram story (JPEG, 9:16 fills the screen) for review WITHOUT publishing it. Stories have no caption, and the API can't add link stickers, polls, music or text stickers, so put any words on the image. Returns a draft_id; publish with ig_publish_post or schedule with ig_schedule_post only after the user's explicit approval.",
+			inputSchema: igSchemas.ig_draft_story,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+		},
+		async (input) => run(() => igDraftStory(ig, input)),
 	);
 	server.registerTool(
 		"ig_publish_post",
