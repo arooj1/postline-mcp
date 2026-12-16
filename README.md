@@ -2,33 +2,68 @@
 
 # postline-mcp
 
-[![CI](https://github.com/arooj1/postline-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/arooj1/postline-mcp/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-FDE047?labelColor=111214)](LICENSE) [![Official LinkedIn API only](https://img.shields.io/badge/LinkedIn-official%20API%20only-FDE047?labelColor=111214)](#why-this-exists)
+[![CI](https://github.com/arooj1/postline-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/arooj1/postline-mcp/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-FDE047?labelColor=111214)](LICENSE) [![Official APIs only](https://img.shields.io/badge/official%20APIs-only-FDE047?labelColor=111214)](#why-this-exists) [![Changelog](https://img.shields.io/badge/changelog-v1.7.1-FDE047?labelColor=111214)](CHANGELOG.md)
+
+<h3 align="center">LinkedIn ✅ &nbsp;&nbsp;·&nbsp;&nbsp; Instagram ✅ &nbsp;&nbsp;·&nbsp;&nbsp; What's next? 🤔</h3>
+<p align="center">One connector. Claude writes your posts, you approve them, postline publishes them.<br><a href="https://github.com/arooj1/postline-mcp/issues/new?title=Next%20platform%3A%20">Which platform should come next? Tell me →</a></p>
 
 I wanted Claude to post on my LinkedIn. I did not want to hand it my password.
 
-So I built postline-mcp: an open-source MCP connector that makes Claude your LinkedIn ghostwriter. It drafts, publishes, schedules, edits and deletes posts on **your own** profile, using only LinkedIn's official API, and can show your public posts on your own website. A good ghostwriter writes the words. You still sign them.
+So I built postline: an open-source connector that turns Claude into your social media ghostwriter. It drafts, schedules and publishes on **your own** accounts, through each platform's official API, and nothing goes out until you say yes. It started with LinkedIn. Then I needed the same thing for Instagram, so now it does Instagram too.
 
-> **Status:** v1.4 — deployed and working as a Claude custom connector. Text, link, image, image upload, carousel (PDF), multi-image, scheduling, edit, delete, list, comment and reaction are verified live through Claude (Nov 14, 2026, see [test results](docs/phase-0-results.md)). The public website feed has been live since Nov 28, 2026. Rescheduling (v1.4) and history import are unit-tested and awaiting their first live run. **Instagram publishing (new in v1.5, optional)** is built and unit-tested, and awaits its first live run. What changed in each version is in the [changelog](CHANGELOG.md).
+A good ghostwriter writes the words. You still sign them.
+
+## What you can ask Claude
+
+Once postline is connected, you just talk to Claude. A few things people ask it:
+
+| You say | What happens |
+|---|---|
+| *"Draft a LinkedIn post about yesterday's talk and schedule it for Tuesday 8:30am."* | Claude shows you the exact post and the time. You say yes, and it goes out on Tuesday. |
+| *"Turn these slides into a LinkedIn carousel."* | Your PDF becomes a swipeable carousel post. |
+| *"Write it in my voice. Check what I've posted before."* | Claude reads your past posts first, so it sounds like you and doesn't repeat you. |
+| *"Post these four product photos to Instagram as a carousel, with alt text."* | A preview, a caption check (hook, hashtags, links), then it posts when you approve. |
+| *"Make a story from this photo for Friday evening."* | A one-photo Instagram story, scheduled. |
+| *"How did my last ten Instagram posts do?"* | Views, reach, saves, shares, likes, comments and follows for each post. |
+| *"What are similar shops posting on Instagram?"* | Public posts and numbers from other Business accounts, read-only. |
+| *"Show my latest posts on my website."* | Your site reads a small public feed of your LinkedIn posts and articles. |
+
+## At a glance
+
+| | LinkedIn | Instagram |
+|---|---|---|
+| **Post** | Text, link card, image, 2–20 images, PDF carousel | Photo, 2–10 photo carousel, photo story |
+| **Schedule** | ✅ Schedule, move to a new time, cancel | ✅ Schedule, cancel |
+| **After it's live** | ✅ Edit text, delete, comment, react | Not built |
+| **Your numbers** | ❌ LinkedIn keeps analytics closed | ✅ Views, reach, saves, shares and more |
+| **Learn your voice** | ✅ Import and search your post history | Not built |
+| **Look at peers** | ❌ Not offered by LinkedIn | ✅ Other Business and Creator accounts' public posts |
+| **Your website** | ✅ Public feed of your posts and articles | Not built |
+| **Status** | Live since Nov 14, 2026 | Sign-in and insights live (Dec 2026); posting built and awaiting its first live post |
+
+> **Version 1.7.1.** What changed in each release is in the [changelog](CHANGELOG.md); live test results are in [docs/phase-0-results.md](docs/phase-0-results.md).
 >
-> Not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.
+> Not affiliated with, endorsed by, or sponsored by LinkedIn Corporation or Meta Platforms, Inc. LinkedIn is a trademark of LinkedIn Corporation. Instagram is a trademark of Meta Platforms, Inc.
 
 ## Why this exists
 
-Several LinkedIn MCP servers already exist. Some drive your logged-in browser session or ask for your password. That breaks LinkedIn's User Agreement, and the prize for it is a restricted account. Others only run locally in Claude Desktop.
+Several LinkedIn and Instagram tools for AI already exist. Some drive your logged-in browser session or ask for your password. That breaks the platforms' terms, and the prize for it is a restricted account. Others only run locally in Claude Desktop.
 
 I'll admit the browser route is tempting. It can do almost anything. It is also a ghostwriter holding your house keys.
 
 postline-mcp is built on three rules:
 
-1. **Official API only.** No scraping, no browser automation, no stored passwords.
-2. **Honest scope.** The table below states exactly what LinkedIn allows. If LinkedIn doesn't allow it, this tool doesn't pretend to do it.
+1. **Official APIs only.** No scraping, no browser automation, no stored passwords.
+2. **Honest scope.** The tables below say exactly what each platform allows. If a platform doesn't allow it, this tool doesn't pretend to do it.
 3. **Nothing publishes without your OK.** Claude drafts, you preview, you confirm.
 
 It's not "AI that posts for you." It's "AI that drafts for you, and waits."
 
 ## What it can and can't do
 
-LinkedIn's self-serve API is a short list. Here it is in full, including the parts it says no to.
+Each platform's API is a short list. Here it is in full, including the parts they say no to.
+
+### LinkedIn
 
 | Capability | Status | Why |
 |---|---|---|
@@ -48,15 +83,23 @@ LinkedIn's self-serve API is a short list. Here it is in full, including the par
 | Post as a Company Page | ❌ Not in v1 | Requires LinkedIn partner approval |
 | Polls, articles, newsletters, live events | ❌ Not possible | Not offered in LinkedIn's self-serve API |
 | Read your data via the DMA Portability API | ❌ EU/EEA/Swiss members only | LinkedIn restricts it by profile location |
-| **Instagram (optional, v1.5):** photo and carousel (2–10) posts with alt text and Collab invites, now or scheduled, to your own Business or Creator accounts | ✅ Built | Instagram API with Instagram Login (`instagram_business_content_publish`); no Facebook Page needed |
-| Instagram Reels, Stories, music, location and product tags | ❌ Not in v1.5 | Reels need video hosting larger than this Worker keeps; Stories take no caption; left out on purpose |
-| Read Instagram comments, DMs or insights | ❌ Not in v1.5 | Needs more permissions; postline only publishes |
-| **Peer research (optional, v1.5):** read another Business or Creator account's public profile numbers and recent posts (captions, hashtags, likes, comments, Reels views) | ✅ Built | Instagram's official Business Discovery, through Facebook Login for Business and a Page linked to your Instagram account; read-only |
+
+### Instagram (optional)
+
+| Capability | Status | Why |
+|---|---|---|
+| Connect your own Business or Creator account | ✅ Verified live (unified login) | Meta's unified login on newer Meta apps, or Instagram Login on older ones; see [setup](#instagram-setup-optional) |
+| Photo posts and 2–10 photo carousels, with caption, alt text and up to 3 Collab invites, now or scheduled | ✅ Built, awaiting first live post | `instagram_business_content_publish` |
+| Photo stories (one JPEG, 9:16), now or scheduled | ✅ Built, awaiting first live post | Same permission, `media_type=STORIES`; no caption, link sticker, poll or music through the API |
+| Your posts' numbers: views, reach, saves, shares, likes, comments, profile visits, follows | ✅ Verified live | `instagram_manage_insights` (or `instagram_business_manage_insights` on Instagram Login); read-only |
+| Peer research: another Business or Creator account's public numbers and recent posts | ✅ Built | Instagram's official Business Discovery; read-only, nothing stored |
+| Reels, video stories, music, location and product tags | ❌ Not built | Reels need video hosting larger than this Worker keeps |
+| Edit, delete or reschedule after posting; comments and DMs | ❌ Not built | postline publishes and reads numbers; the rest needs more permissions |
 | Hashtag post counts, or reading personal accounts | ❌ Not possible | Not offered by the API; personal and age-gated accounts return nothing |
 
 ## How it works
 
-Three parties: Claude, **your own** Cloudflare Worker (this code), and LinkedIn. Claude never sees your LinkedIn token. It only holds a key to your Worker: the ghostwriter gets a desk, not your wallet.
+Three parties: Claude, **your own** Cloudflare Worker (this code), and the platform (LinkedIn, and Instagram if you turn it on). Claude never sees your LinkedIn or Instagram token. It only holds a key to your Worker: the ghostwriter gets a desk, not your wallet.
 
 <img alt="How postline works: Claude talks to your own Cloudflare Worker. A publish goes through tools.ts and linkedin.ts to LinkedIn's API, a saved draft goes through store.ts to Cloudflare KV, and sign-in goes through linkedin-handler.ts. Claude never sees your LinkedIn token." src="assets/how-it-works.svg" width="100%">
 
@@ -72,17 +115,21 @@ flowchart TB
         handler["linkedin-handler.ts<br/><i>sign-in pages</i>"]
         tools["tools.ts + ig-tools.ts + peer-tools.ts<br/><i>the 32 tools</i>"]
         li["linkedin.ts<br/><i>calls LinkedIn's API</i>"]
+        ig["instagram.ts + facebook.ts<br/><i>call Meta's APIs (optional)</i>"]
         store["store.ts<br/><i>drafts and post records</i>"]
         index --> handler
         index --> tools
         handler --> li
         tools --> li
+        tools --> ig
         tools --> store
     end
     LinkedIn[("LinkedIn API")]
+    Meta[("Instagram / Meta APIs")]
     KV[("Cloudflare KV")]
     Claude -- "MCP over HTTPS" --> index
     li --> LinkedIn
+    ig --> Meta
     store --> KV
 ```
 
@@ -90,12 +137,12 @@ flowchart TB
 
 Each file has one job, which keeps changes and failures local:
 
-- **`linkedin.ts`** is the only file that talks to LinkedIn. When LinkedIn changes its API, this is the only file to fix.
+- **`linkedin.ts`** is the only file that talks to LinkedIn, and **`instagram.ts`** the only one that publishes to Instagram. When a platform changes its API, there is one file to fix.
 - **`tools.ts`** has no Cloudflare dependencies, so all of it can be unit-tested with a fake LinkedIn.
 - **`store.ts`** hides how data is stored. Every key starts with your LinkedIn member ID.
 - **`linkedin-handler.ts`** holds the sign-in pages. Setup mistakes surface here, separately from tool errors.
 
-### Sign-in (once, then about every 60 days)
+### LinkedIn sign-in (once, then about every 60 days)
 
 The Worker does OAuth twice. It is a **client** to LinkedIn, getting your token, and a **server** to Claude, issuing Claude its own key.
 
@@ -160,6 +207,8 @@ sequenceDiagram
 
 ## Tools
 
+LinkedIn tools:
+
 | Tool | What it does | Changes LinkedIn? |
 |---|---|---|
 | `get_me` | Which account is connected and when the sign-in expires | No |
@@ -182,14 +231,14 @@ sequenceDiagram
 | `add_website_article` | Adds one of your LinkedIn articles to your public website feed | No |
 | `remove_website_article` | Takes an article off your website feed | No |
 
-Instagram tools (only when the deployment has an Instagram app set up; see [Instagram](#instagram-optional)):
+Instagram tools (only when the deployment has an Instagram app set up; see [Instagram setup](#instagram-setup-optional)):
 
 | Tool | What it does | Changes Instagram? |
 |---|---|---|
 | `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
 | `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
 | `ig_disconnect_account` | Removes postline's sign-in for one account | No |
-| `ig_post_insights` | Read-only: views, reach, saves, shares, likes, comments, profile visits and follows for the account's recent posts (including ones posted in the app); reads with the peer research sign-in, which carries the insights permission | Yes |
+| `ig_post_insights` | Read-only: views, reach, saves, shares, likes, comments, profile visits and follows for the account's recent posts (including ones posted in the app); reads with the peer research sign-in first, which carries the insights permission, and shows Meta's reason if it refuses | No |
 | `ig_draft_story` | Prepares a one-photo story (JPEG, 9:16 fills the screen); no caption, and the API can't add link stickers, polls or music, so words go on the image; returns a preview and a `draft_id`, published or scheduled with the same tools as posts | No |
 | `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview, a caption check (hook length, hashtags, bait, links, alt text) and a `draft_id` | No |
 | `ig_publish_post` | Publishes an approved draft now | Yes |
@@ -296,7 +345,7 @@ sequenceDiagram
 - **Your token:** a scheduled post carries an encrypted copy of your LinkedIn token (AES-256-GCM, key derived from `COOKIE_ENCRYPTION_KEY`), deleted with the post. See [SECURITY.md](SECURITY.md).
 - **Free plan:** the cron runs 288 times a day and makes one KV list call each, inside the free plan's 1,000 lists a day.
 
-### Instagram (optional)
+### Instagram setup (optional)
 
 The same Worker can publish to Instagram Business or Creator accounts you own, with the same rule: Claude drafts, you approve, then it posts.
 
@@ -319,7 +368,7 @@ The token from this sign-in is a business system-user token: it works on `graph.
 **Instagram login (older apps).** No Facebook Page or portfolio needed.
 1. Add the **Instagram** product, choose **API setup with Instagram login**, and add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/instagram/callback`.
 2. Under *App roles → Roles*, add each Instagram account as an **Instagram tester**, and accept the invite in the Instagram app (Settings → Website permissions → Apps and websites → Tester invites).
-3. Copy the **Instagram app ID** and **Instagram app secret** into `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` and redeploy. These sign-ins last 60 days; the Worker renews them once a day while they're valid. When these two secrets are set, they are used instead of unified login.
+3. Copy the **Instagram app ID** and **Instagram app secret** into `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` and redeploy. These sign-ins last 60 days; the Worker renews them once a day while they're valid. When these two secrets are set, they are used instead of unified login. Since v1.7.1 this sign-in also asks for `instagram_business_manage_insights`, so an account connected before then needs to reconnect once to read its numbers.
 
 Without either set of secrets the Instagram tools just say Instagram isn't set up; nothing else changes.
 
@@ -439,7 +488,17 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [x] **v1.4** — `reschedule_post`: move a scheduled post to a new time without drafting it again (built and unit-tested, Dec 2, 2026)
 - [ ] **v1.4 live check** — reschedule a real scheduled post and see it publish at the new time
 - [x] **v1.5** — optional Instagram publishing (photo and carousel posts with alt text, Collab invites and a caption check, now or scheduled) and peer research (read other Business accounts' public posts) (built and unit-tested, Dec 15, 2026)
-- [ ] **v1.5 live check** — connect an Instagram account, publish a photo and a carousel, and schedule one
+- [x] **v1.5.1** — Instagram through Meta's unified login, for Meta apps created since 2026; sign-in verified live (Dec 15, 2026)
+- [x] **v1.5.2** — peer research on newer Meta apps through its own user-token sign-in (Dec 15, 2026)
+- [x] **v1.6** — Instagram photo stories, now or scheduled (Dec 15, 2026)
+- [x] **v1.7** — Instagram post insights: views, reach, saves, shares and more; verified live (Dec 16, 2026)
+- [ ] **Instagram live check** — publish a photo, a carousel and a story, and schedule one
+
+## What's next?
+
+LinkedIn ✅ Instagram ✅ … and then? 🤔
+
+A few doors are open: Instagram Reels, more of the conversation (comments), and another platform entirely. Which one would make your week easier? [Open an issue](https://github.com/arooj1/postline-mcp/issues/new?title=Next%20platform%3A%20) and say so. The rule stays the same for whatever comes next: official APIs only, and nothing goes out without your yes.
 
 ## License
 
