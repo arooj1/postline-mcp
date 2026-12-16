@@ -296,33 +296,40 @@ sequenceDiagram
 
 ### Instagram (optional)
 
-The same Worker can publish to Instagram Business or Creator accounts you own, with the same rule: Claude drafts, you approve, then it posts. It uses the **Instagram API with Instagram Login**, so no Facebook Page is needed, and accounts you own or manage need no Meta app review (Standard Access).
+The same Worker can publish to Instagram Business or Creator accounts you own, with the same rule: Claude drafts, you approve, then it posts.
 
-How a post goes out: Instagram only takes images from a public address, so at publish time your Worker puts each JPEG at a random, unguessable address (`/ig-media/<random>.jpg`), Instagram downloads it, and the Worker deletes it straight after (it expires within an hour anyway). Carousels are one container per image plus a carousel container. Instagram sign-ins last 60 days; the Worker renews them once a day while they're valid, so they don't lapse while you use them.
+How a post goes out: Instagram only takes images from a public address, so at publish time your Worker puts each JPEG at a random, unguessable address (`/ig-media/<random>.jpg`), Instagram downloads it, and the Worker deletes it straight after (it expires within an hour anyway). Carousels are one container per image plus a carousel container.
 
 Limits that come from Instagram: JPEG only; 1 to 10 images (carousels are cropped to the first image's shape, 4:5 portrait fills the feed); caption up to 2,200 characters, 30 hashtags and 20 mentions; up to 3 Collab accounts, who must accept the invite (invites sent through the API don't always notify them, so tell them); about 100 API posts per account per 24 hours.
 
-Set-up, once:
-1. Your Instagram account is a **Business** or **Creator** account (Instagram app → Settings → Account type).
-2. At [developers.facebook.com](https://developers.facebook.com/apps) create an app (type **Business**), add the **Instagram** product, and choose **API setup with Instagram login**.
-3. Under *Set up Instagram business login*, add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/instagram/callback`.
-4. Under *App roles → Roles*, add each Instagram account you'll connect as an **Instagram tester**, then accept the invite in the Instagram app (Settings → Website permissions → Apps and websites → Tester invites).
-5. Copy the **Instagram app ID** and **Instagram app secret** into the secrets `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` (table below) and redeploy.
-6. Ask Claude to *connect my Instagram*; open the link it gives you and allow access.
+**Which sign-in your Meta app gets.** Meta apps created since 2026 only offer **unified login** (the Instagram use case shows "API setup with Instagram login is not available for newer apps"). Older apps may still offer **Instagram login**. postline supports both; set up the one your app shows.
 
-Without those two secrets the Instagram tools just say Instagram isn't set up; nothing else changes.
+**Unified login (newer apps).** One sign-in covers posting and peer research. It needs a business portfolio, not a Facebook Page.
+1. Your Instagram account is a **Business** or **Creator** account (Instagram app → Settings → Account type).
+2. At [developers.facebook.com](https://developers.facebook.com/apps) create an app (type **Business**) with the use case **Manage messaging & content on Instagram**, in your business portfolio.
+3. Open the use case → **API setup with Unified login**. Add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/facebook/callback` and save.
+4. **Create new configuration**: system-user access token, never expires, Instagram account as the asset. Copy its **Configuration ID**.
+5. Add the secrets `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` (App settings → Basic) and `FACEBOOK_LOGIN_CONFIG_ID` (the configuration ID), then redeploy.
+6. Ask Claude to *connect my Instagram*; open the link, sign in with Facebook, choose your business portfolio and tick the Instagram account.
+
+The token from this sign-in is a business system-user token: it works on `graph.facebook.com`, doesn't expire, and is removed in your business settings (Integrations) or Facebook's Business integrations. People with a role on the app can use it while the app is in development mode.
+
+**Instagram login (older apps).** No Facebook Page or portfolio needed.
+1. Add the **Instagram** product, choose **API setup with Instagram login**, and add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/instagram/callback`.
+2. Under *App roles → Roles*, add each Instagram account as an **Instagram tester**, and accept the invite in the Instagram app (Settings → Website permissions → Apps and websites → Tester invites).
+3. Copy the **Instagram app ID** and **Instagram app secret** into `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` and redeploy. These sign-ins last 60 days; the Worker renews them once a day while they're valid. When these two secrets are set, they are used instead of unified login.
+
+Without either set of secrets the Instagram tools just say Instagram isn't set up; nothing else changes.
 
 ### Peer research (optional)
 
 To see what similar businesses post, `ig_peer_posts` reads another Instagram **Business or Creator** account's public profile numbers and recent posts (caption, hashtags, type, date, likes, comments, Reels views) through Instagram's official **Business Discovery**. It is read-only: nothing is posted, followed or liked, and nothing it reads is stored. Personal and age-gated accounts return nothing, and Instagram doesn't offer hashtag post counts.
 
-Business Discovery works through **Facebook Login for Business**, so it needs a Facebook Page linked to your Instagram Business account. Set-up, once (the same Meta app as above):
+With **unified login**, the Instagram account you connected is used for this; no second sign-in. With **Instagram login** (older apps), peer research has its own Facebook sign-in:
 1. Make a Facebook Page and link your Instagram account to it (Page settings → Linked accounts → Instagram).
 2. In the Meta app, add **Facebook Login for Business**; under its settings add the redirect URL `https://postline-mcp.<your-subdomain>.workers.dev/facebook/callback`.
-3. Copy the app's **App ID** and **App secret** (App settings → Basic) into the secrets `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` and redeploy.
-4. Ask Claude to *connect peer research*; open the link, sign in with the Facebook account that manages the Page, choose the Page and allow access.
-
-It asks for `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` and `business_management`. While the app is in development mode, people with a role on the app can grant these; anyone else needs Meta's app review.
+3. Copy the app's **App ID** and **App secret** (App settings → Basic) into `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` and redeploy.
+4. Ask Claude to *connect peer research*; open the link, sign in with the Facebook account that manages the Page, choose the Page and allow access. It asks for `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` and `business_management`.
 
 ## Deploy your own (free)
 
@@ -369,8 +376,9 @@ flowchart LR
    | Secret | `PUBLIC_FEED_MEMBER_ID` | optional: turns on the public website feed for that member |
    | Secret | `INSTAGRAM_APP_ID` | optional: Meta app → Instagram → API setup with Instagram login |
    | Secret | `INSTAGRAM_APP_SECRET` | optional: same page |
-   | Secret | `FACEBOOK_APP_ID` | optional: Meta app → App settings → Basic (peer research) |
+   | Secret | `FACEBOOK_APP_ID` | optional: Meta app → App settings → Basic (unified login, peer research) |
    | Secret | `FACEBOOK_APP_SECRET` | optional: same page |
+   | Secret | `FACEBOOK_LOGIN_CONFIG_ID` | optional: the Configuration ID under API setup with Unified login (Instagram on newer Meta apps) |
 
    Deploys only run once `MCP_RESOURCE` is set, so forks never deploy by accident.
 4. **Deploy.** Actions tab → **CI** → *Run workflow* (or push to `main`).

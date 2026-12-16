@@ -13,6 +13,7 @@
 
 import { decryptToken, encryptToken } from "./crypto";
 import type { ImageSource, ScheduleMeta, ScheduleStatus } from "./store";
+import type { IgHost } from "./instagram";
 
 export const IG_CONNECT_TTL_SECONDS = 15 * 60;
 export const IG_PUBLIC_MEDIA_TTL_SECONDS = 60 * 60;
@@ -27,6 +28,8 @@ export interface IgAccount {
 	/** When the current token was issued; Instagram refreshes only tokens at least 24 hours old. */
 	tokenIssuedAt: number;
 	connectedAt: string;
+	/** Graph host the token works on; missing means "instagram" (accounts connected before 1.5.1). */
+	host?: IgHost;
 }
 
 export interface IgDraft {
@@ -122,7 +125,7 @@ export class IgStore {
 
 	// ---------- Accounts ----------
 
-	async saveAccount(a: { igUserId: string; username: string; accountType?: string; accessToken: string; expiresAt: number; issuedAt: number }): Promise<IgAccount> {
+	async saveAccount(a: { igUserId: string; username: string; accountType?: string; accessToken: string; expiresAt: number; issuedAt: number; host?: IgHost }): Promise<IgAccount> {
 		const key = acctKey(this.memberId, a.igUserId);
 		const existing = await this.kv.get<IgAccount>(key, "json");
 		const account: IgAccount = {
@@ -133,6 +136,7 @@ export class IgStore {
 			tokenExpiresAt: a.expiresAt,
 			tokenIssuedAt: a.issuedAt,
 			connectedAt: existing?.connectedAt ?? new Date(a.issuedAt).toISOString(),
+			host: a.host ?? "instagram",
 		};
 		await this.kv.put(key, JSON.stringify(account));
 		return account;

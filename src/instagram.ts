@@ -1,6 +1,9 @@
 /**
- * The only file that talks to Instagram. Uses the Instagram API with Instagram Login
- * (Business Login for Instagram): an Instagram professional account, no Facebook Page.
+ * The only file that publishes to Instagram. Two ways in, same publishing calls:
+ * - Instagram Login (Business Login for Instagram), on graph.instagram.com. Only Meta apps made
+ *   before Meta's 2026 change offer it.
+ * - Unified login (Facebook Login for Business with a configuration), on graph.facebook.com.
+ *   Newer Meta apps get only this; the sign-in itself is in src/facebook.ts.
  * https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login
  *
  * Publishing is two steps on Instagram's side: create a media container from a public image
@@ -13,6 +16,10 @@ export const IG_TOKEN_URL = "https://api.instagram.com/oauth/access_token";
 export const IG_GRAPH = "https://graph.instagram.com";
 export const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish";
 export const DEFAULT_IG_VERSION = "v26.0";
+export const FB_GRAPH_HOST = "https://graph.facebook.com";
+
+/** Which Graph API host an account's token works on. */
+export type IgHost = "instagram" | "facebook";
 
 export const MAX_CAPTION_LENGTH = 2200;
 export const MAX_HASHTAGS = 30;
@@ -75,12 +82,13 @@ export class InstagramClient {
 		private readonly token: string,
 		private readonly version: string = DEFAULT_IG_VERSION,
 		fetchImpl?: typeof fetch,
+		private readonly graph: string = IG_GRAPH,
 	) {
 		this.fetch = fetchImpl ?? ((...a) => fetch(...a));
 	}
 
 	private url(path: string): string {
-		return `${IG_GRAPH}/${this.version}/${path}`;
+		return `${this.graph}/${this.version}/${path}`;
 	}
 
 	private async call<T>(method: "GET" | "POST", path: string, params: Record<string, string>, action: string): Promise<T> {

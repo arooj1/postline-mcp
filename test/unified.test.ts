@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { memoryKV, mockFetch } from "./helpers";
+import { debugToken, NO_EXPIRY, unifiedAuthorizeUrl, unifiedExchangeCode, unifiedInstagramAccounts } from "../src/facebook";
+import { IgStore } from "../src/ig-store";
+import { accountToken, igConnectAccount, igDraftPost, igListAccounts, igPublishPost, refreshInstagramTokens, type IgContext } from "../src/ig-tools";
+import { igPeerPosts, peerResearchConnect, type PeerContext } from "../src/peer-tools";
+import { Store } from "../src/store";
+
+const SECRET = "test-secret-key";
+const MEMBER = "member123";
+const APP = { appId: "APPID", appSecret: "APPSECRET" };
+const NOW = Date.parse("2026-12-15T12:00:00Z");
+const JPEG = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).buffer;
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+
+const debugSystemUser = (targets: string[] = []) =>
+	json({
+		data: {
+			type: "SYSTEM_USER",
+			expires_at: 0,
+			scopes: ["instagram_basic", "instagram_content_publish"],
+			granular_scopes: [{ scope: "instagram_content_publish", target_ids: targets }],
+		},
+	});
+
+describe("unified login sign-in", () => {
+	it("sends config_id instead of scopes", () => {
+		const u = new URL(unifiedAuthorizeUrl(APP, "1217318333959628", "https://p.example/facebook/callback", "STATE"));
+		expect(u.searchParams.get("config_id")).toBe("1217318333959628");
+		expect(u.searchParams.get("scope")).toBeNull();
+		expect(u.searchParams.get("response_type")).toBe("code");
+		expect(u.searchParams.get("override_default_response_type")).toBe("true");
+		expect(u.searchParams.get("state")).toBe("STATE");
+	});
+
+	it("keeps a system-user token as it is and records that it never expires", async () => {
+		const f = mockFetch([
+			(c) => (c.url.includes("oauth/access_token") && c.url.includes("code=") ? json({ access_token: "SUAT" }) : undefined),
+			(c) => (c.url.includes("/debug_token") ? debugSystemUser(["IG1"]) : undefined),
+		]);
+		const { accessToken, info } = await unifiedExchangeCode(APP, "CODE", "https://p.example/facebook/callback", f.fetch, "v25.0", NOW);
+		expect(accessToken).toBe("SUAT");
+		expect(info.expiresAt).toBe(NO_EXPIRY);
+		expect(info.targets.instagram_content_publish).toEqual(["IG1"]);
+		expect(f.calls.some((c) => c.url.includes("fb_exchange_token"))).toBe(false);
+		// The app token for debug_token is the app ID and secret, as Meta documents.
+		expect(decodeURIComponent(f.calls.find((c) => c.url.includes("debug_token"))!.url)).toContain("access_token=APPID|APPSECRET");
+	});
+
+	it("swaps a short user token for a long-lived one", async () => {
+		const f = mockFetch([
+			(c) => (c.url.includes("fb_exchange_token=SHORT") ? json({ access_token: "LONG", expires_in: 5_000_000 }) : undefined),
+			(c) => (c.url.includes("oauth/access_token") && c.url.includes("code=") ? json({ access_token: "SHORT" }) : undefined),
+			(c) => (c.url.includes("/debug_token") ? json({ data: { type: "USER", expires_at: Math.floor(NOW / 1000) + 3600, scopes: [] } }) : undefined),
+		]);
+		const { accessToken, info } = await unifiedExchangeCode(APP, "CODE", "https://p.example/cb", f.fetch, "v25.0", NOW);
+		expect(accessToken).toBe("LONG");
+		expect(info.expiresAt).toBe(NOW + 5_000_000_000);
+	});
+
+	it("finds the Instagram account through assigned accounts, granted IDs or Pages, and never uses /me itself", async () => {
+		const assigned = mockFetch([(c) => (c.url.includes("/me/assigned_instagram_accounts") ? json({ data: [{ id: "IG1", username: "pehlaorder_" }] }) : json({ data: [] }))]);
+		const info = await debugToken(APP, "SUAT", mockFetch([() => debugSystemUser()]).fetch);
+		expect((await unifiedInstagramAccounts("SUAT", info, assigned.fetch)).accounts).toEqual([{ igUserId: "IG1", username: "pehlaorder_" }]);
+
+		// Same business portfolio: assigned list empty, but the token's grant names the account.
+		const granted = mockFetch([
+			(c) => (c.url.includes("/me/assigned_instagram_accounts") ? json({ data: [] }) : undefined),
+			(c) => (c.url.includes("/me/accounts") ? json({ data: [] }) : undefined),
+			(c) => (c.url.includes("/IG2?") ? json({ id: "IG2", username: "pehlaorder_" }) : undefined),
+			(c) => (c.url.includes("/BIZ9?") ? json({ error: { message: "not an IG user", code: 100 } }, 400) : undefined),
+		]);
+		const info2 = { ...info, targets: { instagram_content_publish: ["IG2", "BIZ9"] } };
+		expect((await unifiedInstagramAccounts("SUAT", info2, granted.fetch)).accounts).toEqual([{ igUserId: "IG2", username: "pehlaorder_" }]);
+		expect(granted.calls.some((c) => /\/me\?/.test(c.url))).toBe(false);
+
+		const pages = mockFetch([
+			(c) => (c.url.includes("/me/assigned_instagram_accounts") ? json({ error: { message: "nope", code: 100 } }, 400) : undefined),
+			(c) => (c.url.includes("/me/accounts") ? json({ data: [{ instagram_business_account: { id: "IG3", username: "shop" } }] }) : undefined),
+		]);
+		const found = await unifiedInstagramAccounts("SUAT", info, pages.fetch);
+		expect(found.accounts).toEqual([{ igUserId: "IG3", username: "shop" }]);
+		expect(found.tried.join(" ")).toContain("refused");
+	});
+});
+
+async function unifiedSetup() {
+	const kv = memoryKV();
+	const f = mockFetch([
+		(c) => (c.url.includes("/media_publish") ? json({ id: "MEDIA1" }) : undefined),
+		(c) => (c.method === "POST" && c.url.endsWith("/media") ? json({ id: "C1" }) : undefined),
+		(c) => (c.url.includes("fields=status_code") ? json({ status_code: "FINISHED" }) : undefined),
+		(c) => (c.url.includes("fields=permalink") ? json({ permalink: "https://www.instagram.com/p/XYZ/" }) : undefined),
+		(c) => (c.url.includes("business_discovery") ? json({ business_discovery: { username: "peer", followers_count: 100, media: { data: [] } } }) : undefined),
+	]);
+	const c: IgContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true, fetchImpl: f.fetch, now: () => new Date(NOW), sleep: async () => {} };
+	await new IgStore(kv, MEMBER, SECRET).saveAccount({ igUserId: "IG1", username: "pehlaorder_", accessToken: "SUAT", expiresAt: NO_EXPIRY, issuedAt: NOW - 400 * 86_400_000, host: "facebook" });
+	return { kv, c, f };
+}
+
+describe("posting through unified login", () => {
+	it("publishes on graph.facebook.com, never graph.instagram.com, with the token in the body", async () => {
+		const { kv, c, f } = await unifiedSetup();
+		const id = await new Store(kv, MEMBER).saveUploadedImage(JPEG(), "slide.jpg", "image/jpeg");
+		const d = (await igDraftPost(c, { caption: "How ordering works", images: [{ upload_id: id, alt_text: "Phone showing a shop" }], collaborators: [] })).match(/draft_id: (\S+)/)![1];
+		const out = await igPublishPost(c, { draft_id: d });
+		expect(out).toContain("PUBLISHED on Instagram as @pehlaorder_");
+		const igCalls = f.calls.filter((x) => !x.url.startsWith("https://postline.example"));
+		expect(igCalls.length).toBeGreaterThan(0);
+		expect(igCalls.every((x) => x.url.startsWith("https://graph.facebook.com/v25.0/"))).toBe(true);
+		// Posting calls carry the token in the POST body, not the address.
+		expect(igCalls.filter((x) => x.method === "POST").every((x) => !x.url.includes("SUAT"))).toBe(true);
+	});
+
+	it("doesn't try to renew a system-user token, and lists it as not expiring", async () => {
+		const { c, f } = await unifiedSetup();
+		const account = (await new IgStore(c.kv, MEMBER, SECRET).getAccount("IG1"))!;
+		expect(await accountToken(c, account)).toBe("SUAT");
+		await refreshInstagramTokens({ kv: c.kv, secret: SECRET, fetchImpl: f.fetch, now: c.now });
+		expect(f.calls).toHaveLength(0);
+		expect(await igListAccounts(c)).toContain("doesn't expire");
+	});
+
+	it("the connect link explains the business sign-in", async () => {
+		const { c } = await unifiedSetup();
+		expect(await igConnectAccount(c)).toMatch(/business portfolio/);
+	});
+});
+
+describe("peer research through unified login", () => {
+	it("uses the connected account's business token, with no separate Facebook sign-in", async () => {
+		const { kv, f } = await unifiedSetup();
+		const p: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true, fetchImpl: f.fetch };
+		const out = await igPeerPosts(p, { username: "@peer", limit: 5 });
+		expect(out).toContain("@peer");
+		const call = f.calls.find((x) => x.url.includes("business_discovery"))!;
+		expect(decodeURIComponent(call.url)).toContain("graph.facebook.com/v25.0/IG1?fields=business_discovery.username(peer)");
+	});
+
+	it("peer_research_connect hands out the one shared sign-in link", async () => {
+		const kv = memoryKV();
+		const p: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true };
+		expect(await peerResearchConnect(p)).toContain("https://postline.example/instagram/connect/");
+	});
+});

@@ -2,6 +2,15 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] — 2026-12-15
+
+### Added
+- **Instagram through unified login.** Meta apps created since 2026 no longer offer "API setup with Instagram login", so 1.5.0's Instagram sign-in couldn't be set up on them. With `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` and the new optional `FACEBOOK_LOGIN_CONFIG_ID`, `ig_connect_account` now opens Facebook Login for Business with that configuration, keeps the business system-user token it returns (it doesn't expire, so it isn't renewed), finds the Instagram account(s) shared with it (assigned accounts, the token's granted account IDs, or Pages with a linked account; never `/me`, which is the system user), and publishes through `graph.facebook.com`.
+- The same sign-in turns on peer research: `ig_peer_posts` uses the connected account's token, and `peer_research_connect` hands out the shared sign-in link.
+
+### Unchanged
+- Older apps keep using Instagram login when `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` are set (they take priority). Accounts connected that way keep working.
+
 ## [1.5.0] — 2026-12-15
 
 ### Added

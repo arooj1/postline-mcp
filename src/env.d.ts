@@ -15,6 +15,10 @@ interface OptionalSecrets {
 	// read other Instagram professional accounts' public posts. Unset means peer research is off.
 	FACEBOOK_APP_ID?: string;
 	FACEBOOK_APP_SECRET?: string;
+	// Unified login for Instagram (Meta apps made since 2026 offer only this): the Configuration ID
+	// made under the Instagram use case. With the two FACEBOOK_ values above it turns on Instagram
+	// publishing and peer research through one sign-in. Ignored when INSTAGRAM_APP_ID is set.
+	FACEBOOK_LOGIN_CONFIG_ID?: string;
 	// Graph API version for Facebook Login, e.g. v25.0. Unset uses the default in src/facebook.ts.
 	FACEBOOK_VERSION?: string;
 }

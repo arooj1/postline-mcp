@@ -23,7 +23,7 @@ import { FEED_POST_LIMIT } from "./feed";
 import { LinkedInClient } from "./linkedin";
 import { igAuthorizeUrl, igExchangeCode, InstagramClient } from "./instagram";
 import { consumeFbConnectTicket, consumeIgConnectTicket, IgStore, readFbConnectTicket, readIgConnectTicket, readPublicMedia, saveResearchLink } from "./ig-store";
-import { fbAuthorizeUrl, fbExchangeCode, fbLinkedPages } from "./facebook";
+import { fbAuthorizeUrl, fbExchangeCode, fbLinkedPages, NO_EXPIRY, unifiedAuthorizeUrl, unifiedExchangeCode, unifiedInstagramAccounts } from "./facebook";
 import {
 	consumeImportTicket,
 	consumePdfUploadTicket,
@@ -214,15 +214,16 @@ const igRedirectUri = (env: Env) => `${new URL(env.MCP_RESOURCE).origin}/instagr
 
 app.get("/instagram/connect/:token", async (c) => {
 	const app = igApp(c.env);
-	if (!app) return htmlPage("Instagram isn't set up", "This postline deployment has no Instagram app configured.", 404);
+	const unified = unifiedApp(c.env);
+	if (!app && !unified) return htmlPage("Instagram isn't set up", "This postline deployment has no Instagram app configured.", 404);
 	const token = c.req.param("token");
 	if (!(await readIgConnectTicket(c.env.OAUTH_KV, token))) {
 		return htmlPage("Link expired", "This sign-in link has expired or was already used. Ask Claude for a new one (ig_connect_account).", 410);
 	}
-	return new Response(null, {
-		status: 302,
-		headers: { location: igAuthorizeUrl(app, igRedirectUri(c.env), token), "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" },
-	});
+	const location = app
+		? igAuthorizeUrl(app, igRedirectUri(c.env), token)
+		: unifiedAuthorizeUrl(unified!, unified!.configId, fbRedirectUri(c.env), token, c.env.FACEBOOK_VERSION || undefined);
+	return new Response(null, { status: 302, headers: { location, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" } });
 });
 
 app.get("/instagram/callback", async (c) => {
@@ -266,6 +267,12 @@ app.get("/instagram/callback", async (c) => {
 const fbApp = (env: Env) =>
 	env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() ? { appId: env.FACEBOOK_APP_ID.trim(), appSecret: env.FACEBOOK_APP_SECRET.trim() } : null;
 const fbRedirectUri = (env: Env) => `${new URL(env.MCP_RESOURCE).origin}/facebook/callback`;
+/** Unified login is used for Instagram only when the older Instagram Login isn't set up. */
+const unifiedApp = (env: Env) => {
+	const fb = fbApp(env);
+	const configId = env.FACEBOOK_LOGIN_CONFIG_ID?.trim();
+	return fb && configId && !igApp(env) ? { ...fb, configId } : null;
+};
 
 app.get("/facebook/connect/:token", async (c) => {
 	const app = fbApp(c.env);
@@ -284,6 +291,47 @@ app.get("/facebook/callback", async (c) => {
 	const app = fbApp(c.env);
 	if (!app) return htmlPage("Peer research isn't set up", "This postline deployment has no Facebook app configured.", 404);
 	const state = c.req.query("state") ?? "";
+	// Unified login for Instagram comes back here too; its link was made by ig_connect_account.
+	const unified = unifiedApp(c.env);
+	const igTicket = unified ? await readIgConnectTicket(c.env.OAUTH_KV, state) : null;
+	if (unified && igTicket) {
+		if (c.req.query("error")) {
+			await consumeIgConnectTicket(c.env.OAUTH_KV, state);
+			return htmlPage("Not connected", "The sign-in was cancelled. Nothing was connected.", 400);
+		}
+		const code = c.req.query("code");
+		if (!code) return htmlPage("Not connected", "Meta didn't send a sign-in code. Try the link again.", 400);
+		try {
+			const version = c.env.FACEBOOK_VERSION || undefined;
+			const now = Date.now();
+			const { accessToken, info } = await unifiedExchangeCode(unified, code, fbRedirectUri(c.env), undefined, version, now);
+			const { accounts, tried } = await unifiedInstagramAccounts(accessToken, info, undefined, version);
+			if (accounts.length === 0) {
+				console.error(`Unified login found no Instagram account (${tried.join("; ")}; token type ${info.type})`);
+				return htmlPage(
+					"No Instagram account shared",
+					`The sign-in worked, but Meta didn't share an Instagram professional account with postline. Use a new link from Claude and, when Meta asks, tick the Instagram account (and the Page if offered). What was checked: ${sanitizeText(tried.join("; "))}.`,
+					400,
+				);
+			}
+			const s = new IgStore(c.env.OAUTH_KV, igTicket.memberId, c.env.COOKIE_ENCRYPTION_KEY);
+			for (const a of accounts) {
+				await s.saveAccount({ igUserId: a.igUserId, username: a.username, accessToken, expiresAt: info.expiresAt, issuedAt: now, host: "facebook" });
+			}
+			await consumeIgConnectTicket(c.env.OAUTH_KV, state);
+			const names = accounts.map((a) => `<strong>@${sanitizeText(a.username)}</strong>`).join(", ");
+			return htmlPage(
+				"Instagram connected",
+				`postline can now post to ${names}, only after you approve each post in Claude, and read other businesses' public posts for peer research. ${
+					info.expiresAt >= NO_EXPIRY ? "This business sign-in doesn't expire; remove it any time in Meta's business settings." : ""
+				} You can close this page.`,
+				200,
+			);
+		} catch (err) {
+			console.error(`Unified sign-in failed: ${err instanceof Error ? err.message : "unknown"}`);
+			return htmlPage("Not connected", sanitizeText(err instanceof Error ? err.message : "Sign-in failed."), 502);
+		}
+	}
 	const ticket = await readFbConnectTicket(c.env.OAUTH_KV, state);
 	if (!ticket) return htmlPage("Link expired", "This sign-in took too long or the link was already used. Ask Claude for a new one (peer_research_connect).", 410);
 	if (c.req.query("error")) {

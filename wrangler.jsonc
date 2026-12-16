@@ -9,6 +9,7 @@
  *   npx wrangler secret put ALLOWED_MEMBER_IDS      # your LinkedIn member ID; the sign-in page shows it
  *   npx wrangler secret put INSTAGRAM_APP_ID        # optional: turns on Instagram publishing
  *   npx wrangler secret put INSTAGRAM_APP_SECRET    # optional
+ *   npx wrangler secret put FACEBOOK_LOGIN_CONFIG_ID # optional: Instagram via unified login (newer Meta apps)
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",

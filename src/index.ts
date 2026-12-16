@@ -47,7 +47,15 @@ import {
 	type ToolContext,
 } from "./tools";
 
-const VERSION = "1.5.0";
+
+/** Older Meta apps: Instagram Login. */
+const legacyIgConfigured = (env: Env) => !!(env.INSTAGRAM_APP_ID?.trim() && env.INSTAGRAM_APP_SECRET?.trim());
+/** Newer Meta apps: unified login (Facebook Login for Business with a configuration). */
+const unifiedConfigured = (env: Env) =>
+	!legacyIgConfigured(env) && !!(env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() && env.FACEBOOK_LOGIN_CONFIG_ID?.trim());
+const igConfigured = (env: Env) => legacyIgConfigured(env) || unifiedConfigured(env);
+
+const VERSION = "1.5.1";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -300,15 +308,17 @@ function createServer() {
 		async (input) => run(() => removeWebsiteArticle(ctx, input)),
 	);
 
-	// ---------- Instagram (optional: needs INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET) ----------
+	// ---------- Instagram (optional: unified login, or INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET on older Meta apps) ----------
 
 	const ig: IgContext = {
 		memberId: props.memberId,
 		kv: env.OAUTH_KV,
 		origin: new URL(env.MCP_RESOURCE).origin,
 		secret: env.COOKIE_ENCRYPTION_KEY,
-		configured: !!(env.INSTAGRAM_APP_ID?.trim() && env.INSTAGRAM_APP_SECRET?.trim()),
+		configured: igConfigured(env),
+		unified: unifiedConfigured(env),
 		version: env.INSTAGRAM_VERSION || undefined,
+		fbVersion: env.FACEBOOK_VERSION || undefined,
 	};
 	const readOnly = { readOnlyHint: true, openWorldHint: false };
 
@@ -399,6 +409,7 @@ function createServer() {
 		origin: new URL(env.MCP_RESOURCE).origin,
 		secret: env.COOKIE_ENCRYPTION_KEY,
 		configured: !!(env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim()),
+		unified: unifiedConfigured(env),
 		version: env.FACEBOOK_VERSION || undefined,
 	};
 	server.registerTool(
@@ -465,12 +476,13 @@ export default {
 				for (const line of log) console.log(`scheduled: ${line}`);
 			}),
 		);
-		if (bindings.INSTAGRAM_APP_ID?.trim() && bindings.INSTAGRAM_APP_SECRET?.trim()) {
+		if (igConfigured(bindings)) {
 			const igDeps = {
 				kv: bindings.OAUTH_KV,
 				secret: bindings.COOKIE_ENCRYPTION_KEY,
 				origin: new URL(bindings.MCP_RESOURCE).origin,
 				version: bindings.INSTAGRAM_VERSION || undefined,
+				fbVersion: bindings.FACEBOOK_VERSION || undefined,
 			};
 			ctx.waitUntil(publishDueInstagramPosts(igDeps).then((log) => log.forEach((l) => console.log(`scheduled: ${l}`))));
 			// Sign-in renewal once a day (the 03:00 UTC run), to keep KV list calls low.
