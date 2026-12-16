@@ -97,11 +97,11 @@ system-user token on `graph.facebook.com`, doesn't expire, and also serves peer 
 carry `host: "facebook"`; `INSTAGRAM_APP_ID` takes priority when set. Tests `test/unified.test.ts`.
 **Live 2026-12-15:** unified sign-in connected the owner's account. Business Discovery refused the
 system-user token (code 10), so v1.5.2 adds `FACEBOOK_RESEARCH_CONFIG_ID` (a user-token
-configuration) for peer research. Publishing not yet tried live.
+configuration) for peer research. **Publishing live 2026-12-16:** a carousel scheduled through Claude
+published on time by the cron. Stories not yet tried live.
 **Peer research** (same release, optional, read-only): `src/facebook.ts` + `src/peer-tools.ts`, tools `peer_research_connect` and `ig_peer_posts` (Instagram Business Discovery through Facebook Login for Business and a Page linked to the user's Instagram account; secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, var `FACEBOOK_VERSION` default `v25.0`; nothing read is stored; tests `test/peer.test.ts`).
 Scope: JPEG photo and 2–10 image carousels, photo stories (v1.6.0, `ig_draft_story`, no link stickers through the API), alt text, up to 3 Collab invites, now or
-scheduled. Read-only post insights (v1.7.0, `ig_post_insights`; v1.7.1 shows Meta's reason when refused; live 2026-12-16 once the peer research configuration included instagram_manage_insights; Meta returned code 10 until then). Not built: Reels, video stories, comments. Unit-tested; **awaiting its first live run**
-(needs the Meta app set up by the owner).
+scheduled. Read-only post insights (v1.7.0, `ig_post_insights`; v1.7.1 shows Meta's reason when refused; live 2026-12-16 once the peer research configuration included instagram_manage_insights; Meta returned code 10 until then). Not built: Reels, video stories, comments.
 
 ## README style (2026-12-16)
 

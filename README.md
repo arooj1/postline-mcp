@@ -39,7 +39,7 @@ Once postline is connected, you just talk to Claude. A few things people ask it:
 | **Learn your voice** | ✅ Import and search your post history | Not built |
 | **Look at peers** | ❌ Not offered by LinkedIn | ✅ Other Business and Creator accounts' public posts |
 | **Your website** | ✅ Public feed of your posts and articles | Not built |
-| **Status** | Live since Nov 14, 2026 | Sign-in and insights live (Dec 2026); posting built and awaiting its first live post |
+| **Status** | Live since Nov 14, 2026 | Live since Dec 16, 2026: first scheduled carousel went out on time |
 
 > **Version 1.7.1.** What changed in each release is in the [changelog](CHANGELOG.md); live test results are in [docs/phase-0-results.md](docs/phase-0-results.md).
 >
@@ -89,7 +89,7 @@ Each platform's API is a short list. Here it is in full, including the parts the
 | Capability | Status | Why |
 |---|---|---|
 | Connect your own Business or Creator account | ✅ Verified live (unified login) | Meta's unified login on newer Meta apps, or Instagram Login on older ones; see [setup](#instagram-setup-optional) |
-| Photo posts and 2–10 photo carousels, with caption, alt text and up to 3 Collab invites, now or scheduled | ✅ Built, awaiting first live post | `instagram_business_content_publish` |
+| Photo posts and 2–10 photo carousels, with caption, alt text and up to 3 Collab invites, now or scheduled | ✅ Verified live (a scheduled carousel, Dec 16, 2026) | `instagram_business_content_publish` |
 | Photo stories (one JPEG, 9:16), now or scheduled | ✅ Built, awaiting first live post | Same permission, `media_type=STORIES`; no caption, link sticker, poll or music through the API |
 | Your posts' numbers: views, reach, saves, shares, likes, comments, profile visits, follows | ✅ Verified live | `instagram_manage_insights` (or `instagram_business_manage_insights` on Instagram Login); read-only |
 | Peer research: another Business or Creator account's public numbers and recent posts | ✅ Built | Instagram's official Business Discovery; read-only, nothing stored |
@@ -492,7 +492,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [x] **v1.5.2** — peer research on newer Meta apps through its own user-token sign-in (Dec 15, 2026)
 - [x] **v1.6** — Instagram photo stories, now or scheduled (Dec 15, 2026)
 - [x] **v1.7** — Instagram post insights: views, reach, saves, shares and more; verified live (Dec 16, 2026)
-- [ ] **Instagram live check** — publish a photo, a carousel and a story, and schedule one
+- [x] **Instagram live check** — a carousel scheduled through Claude published on time (Dec 16, 2026)
+- [ ] **Instagram story live check** — publish or schedule a photo story
 
 ## What's next?
 
