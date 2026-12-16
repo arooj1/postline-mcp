@@ -3,7 +3,7 @@
 A public, MIT-licensed remote MCP connector that lets Claude draft, publish, schedule, edit
 and delete posts on the owner's own LinkedIn profile using **LinkedIn's official API only**.
 Runs as a Cloudflare Worker and is connected as a custom connector in Claude (web, phone,
-desktop). Version 1.5.0; copyright Arooj Qureshi. Not affiliated with LinkedIn.
+desktop). Version 1.5.2; copyright Arooj Qureshi. Not affiliated with LinkedIn.
 
 This repo is public: keep private business details and anything confidential out of it,
 including this file.
@@ -93,6 +93,9 @@ Instagram also connects through Facebook Login for Business with a configuration
 `FACEBOOK_LOGIN_CONFIG_ID` plus the two `FACEBOOK_APP_` secrets); the token is a business
 system-user token on `graph.facebook.com`, doesn't expire, and also serves peer research. Accounts
 carry `host: "facebook"`; `INSTAGRAM_APP_ID` takes priority when set. Tests `test/unified.test.ts`.
+**Live 2026-12-15:** unified sign-in connected the owner's account. Business Discovery refused the
+system-user token (code 10), so v1.5.2 adds `FACEBOOK_RESEARCH_CONFIG_ID` (a user-token
+configuration) for peer research. Publishing not yet tried live.
 **Peer research** (same release, optional, read-only): `src/facebook.ts` + `src/peer-tools.ts`, tools `peer_research_connect` and `ig_peer_posts` (Instagram Business Discovery through Facebook Login for Business and a Page linked to the user's Instagram account; secrets `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, var `FACEBOOK_VERSION` default `v25.0`; nothing read is stored; tests `test/peer.test.ts`).
 Scope in v1.5: JPEG photo and 2–10 image carousels, alt text, up to 3 Collab invites, now or
 scheduled. Not built: Reels, Stories, insights, comments. Unit-tested; **awaiting its first live run**

@@ -2,6 +2,11 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.2] — 2026-12-15
+
+### Fixed
+- **Peer research on newer Meta apps.** Meta refuses Business Discovery for unified login's system-user token (code 10, seen on the first live run). New optional secret `FACEBOOK_RESEARCH_CONFIG_ID`: a second Facebook Login for Business configuration with a user access token. `peer_research_connect` then opens that sign-in, and `ig_peer_posts` reads with its Page token (user token as fallback). Without it, a code 10 now explains this instead of a generic permissions message.
+
 ## [1.5.1] — 2026-12-15
 
 ### Added

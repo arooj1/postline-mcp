@@ -281,10 +281,12 @@ app.get("/facebook/connect/:token", async (c) => {
 	if (!(await readFbConnectTicket(c.env.OAUTH_KV, token))) {
 		return htmlPage("Link expired", "This sign-in link has expired or was already used. Ask Claude for a new one (peer_research_connect).", 410);
 	}
-	return new Response(null, {
-		status: 302,
-		headers: { location: fbAuthorizeUrl(app, fbRedirectUri(c.env), token, c.env.FACEBOOK_VERSION || undefined), "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" },
-	});
+	const researchConfig = c.env.FACEBOOK_RESEARCH_CONFIG_ID?.trim();
+	const version = c.env.FACEBOOK_VERSION || undefined;
+	const location = researchConfig
+		? unifiedAuthorizeUrl(app, researchConfig, fbRedirectUri(c.env), token, version)
+		: fbAuthorizeUrl(app, fbRedirectUri(c.env), token, version);
+	return new Response(null, { status: 302, headers: { location, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" } });
 });
 
 app.get("/facebook/callback", async (c) => {
