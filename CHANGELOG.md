@@ -2,6 +2,12 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.3] — 2026-12-15
+
+### Fixed
+- `ig_peer_posts` retries with the research sign-in's user token when Meta refuses the Page token with code 10, not only on an expired sign-in.
+- README: the peer research configuration also needs `instagram_manage_insights`.
+
 ## [1.5.2] — 2026-12-15
 
 ### Fixed

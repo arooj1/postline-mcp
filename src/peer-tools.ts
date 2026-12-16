@@ -131,7 +131,9 @@ export async function igPeerPosts(c: PeerContext, input: z.infer<typeof peerSche
 	try {
 		return formatPeer(await businessDiscovery(link.igUserId, link.pageToken, username, input.limit, c.fetchImpl, c.version));
 	} catch (err) {
-		if (!(err instanceof InstagramError) || (err.status !== 401 && !/sign-in/i.test(err.message))) throw err;
+		// Retry with the user token after a refused sign-in or a permission refusal (code 10):
+		// Meta sometimes accepts one token type for Business Discovery and not the other.
+		if (!(err instanceof InstagramError) || (err.status !== 401 && !/sign-in|isn't allowed/i.test(err.message))) throw err;
 		if (now >= link.userTokenExpiresAt) throw new Error("The Facebook sign-in for peer research has expired. Reconnect with peer_research_connect.");
 		return formatPeer(await businessDiscovery(link.igUserId, link.userToken, username, input.limit, c.fetchImpl, c.version));
 	}

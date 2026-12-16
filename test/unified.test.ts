@@ -162,4 +162,15 @@ describe("peer research through unified login", () => {
 		await igPeerPosts(p, { username: "peer", limit: 3 });
 		expect(f.calls[0].url).toContain("access_token=PAGE");
 	});
+
+	it("tries the user token when Meta refuses the Page token with code 10", async () => {
+		const kv = memoryKV();
+		await saveResearchLink(kv, MEMBER, SECRET, { igUserId: "IG1", pageName: "Pehla Order", userToken: "USER", pageToken: "PAGE", userTokenExpiresAt: NOW + 50 * 86_400_000 });
+		const f = mockFetch([
+			(c) => (c.url.includes("access_token=PAGE") ? json({ error: { message: "(#10) Application does not have permission for this action", code: 10 } }, 403) : undefined),
+			(c) => (c.url.includes("access_token=USER") ? json({ business_discovery: { username: "peer", followers_count: 10, media: { data: [] } } }) : undefined),
+		]);
+		const p: PeerContext = { memberId: MEMBER, kv, origin: "https://postline.example", secret: SECRET, configured: true, unified: true, researchConfig: true, fetchImpl: f.fetch, now: () => new Date(NOW) };
+		expect(await igPeerPosts(p, { username: "peer", limit: 3 })).toContain("@peer");
+	});
 });
