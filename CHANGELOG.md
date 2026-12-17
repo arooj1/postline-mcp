@@ -2,6 +2,15 @@
 
 All notable changes to postline-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-16
+
+### Added
+
+- **Reel numbers in `ig_post_insights`** (still 32 tools, read-only): average watch time, total watch time and the share of viewers who skipped in the first 3 seconds. A Reel is asked only for the metrics Instagram reports on Reels, so one request is enough.
+- **Followers and non-followers:** one line for the whole account over the last 28 days, saying how many views came from people who don't follow yet. Instagram offers this split for the account only, not per post; the line is left out if Instagram refuses.
+
+Unit-tested; awaiting its first live read. Meta's reference doesn't state the unit of the watch-time metrics, so values above 600 are read as milliseconds.
+
 ## [1.7.1] — 2026-12-16
 
 ### Fixed

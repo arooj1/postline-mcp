@@ -207,6 +207,39 @@ describe("post insights", () => {
 		expect(out).toContain("views 400 · reach 200 · saves 6 · shares 4");
 		expect(out).toContain("follows –");
 		expect(out).toContain("saves+shares per 100 reached 5.0");
-		expect(f.calls.filter((x) => x.url.includes("/insights")).every((x) => x.url.includes("access_token=PAGE"))).toBe(true);
+		expect(f.calls.filter((x) => x.url.includes("/M1/insights")).every((x) => x.url.includes("access_token=PAGE"))).toBe(true);
+		// Instagram gave no followers split here, so that line is left out and nothing fails.
+		expect(out).not.toContain("Whole account");
+	});
+
+	it("shows watch time and skip rate for a Reel, and the account's followers / non-followers split", async () => {
+		const { kv, c } = await unifiedSetup();
+		await saveResearchLink(kv, MEMBER, SECRET, { igUserId: "IG1", pageName: "Pehla Order", userToken: "USER", pageToken: "PAGE", userTokenExpiresAt: NOW + 50 * 86_400_000 });
+		const f = mockFetch([
+			(x) => (x.url.includes("/IG1/media?") ? json({ data: [{ id: "R1", caption: "Hands at work", media_type: "VIDEO", media_product_type: "REELS", timestamp: "2026-12-22T14:00:00+0000" }] }) : undefined),
+			(x) => {
+				if (!x.url.includes("/R1/insights")) return undefined;
+				const asked = (new URL(x.url).searchParams.get("metric") ?? "").split(",");
+				// A Reel is never asked for the metrics Instagram refuses on Reels.
+				if (asked.includes("follows") || asked.includes("profile_visits")) return json({ error: { message: "not supported", code: 100 } }, 400);
+				const v: Record<string, number> = { views: 900, reach: 700, saved: 3, shares: 11, likes: 40, comments: 4, total_interactions: 58, ig_reels_avg_watch_time: 4200, ig_reels_video_view_total_time: 3_780_000, reels_skip_rate: 38 };
+				return json({ data: asked.filter((m) => v[m] !== undefined).map((m) => ({ name: m, values: [{ value: v[m] }] })) });
+			},
+			(x) =>
+				x.url.includes("/IG1/insights") && x.url.includes("breakdown=follow_type")
+					? json({ data: [{ name: "views", total_value: { value: 1000, breakdowns: [{ dimension_keys: ["follow_type"], results: [{ dimension_values: ["FOLLOWER"], value: 250 }, { dimension_values: ["NON_FOLLOWER"], value: 750 }] }] } }] })
+					: undefined,
+		]);
+		const { igPostInsights, watchSeconds } = await import("../src/ig-tools");
+		const out = await igPostInsights({ ...c, fetchImpl: f.fetch }, { limit: 5 });
+		expect(out).toContain("Reel · Hands at work");
+		expect(out).toContain("views 900 · reach 700 · average watch 4.2 s · total watch 63.0 min · skipped in first 3 s 38%");
+		expect(out).toContain("saves 3 · shares 11 · likes 40 · comments 4 · saves+shares per 100 reached 2.0");
+		expect(out).toContain("Whole account, last 28 days: 1000 views, 750 (75%) from people who don't follow yet and 250 from followers.");
+		// One insights request for the Reel: the metric list fits, so there is no metric-by-metric retry.
+		expect(f.calls.filter((x) => x.url.includes("/R1/insights")).length).toBe(1);
+		// Seconds stay seconds; milliseconds are converted.
+		expect(watchSeconds(6.5, 300)).toEqual({ avg: 6.5, total: 300 });
+		expect(watchSeconds(undefined, 5)).toEqual({});
 	});
 });

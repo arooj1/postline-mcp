@@ -92,6 +92,7 @@ Each platform's API is a short list. Here it is in full, including the parts the
 | Photo posts and 2–10 photo carousels, with caption, alt text and up to 3 Collab invites, now or scheduled | ✅ Verified live (a scheduled carousel, Dec 16, 2026) | `instagram_business_content_publish` |
 | Photo stories (one JPEG, 9:16), now or scheduled | ✅ Built, awaiting first live post | Same permission, `media_type=STORIES`; no caption, link sticker, poll or music through the API |
 | Your posts' numbers: views, reach, saves, shares, likes, comments, profile visits, follows | ✅ Verified live | `instagram_manage_insights` (or `instagram_business_manage_insights` on Instagram Login); read-only |
+| Reel numbers: average and total watch time, skipped in the first 3 seconds; account views from followers and non-followers (28 days) | 🧪 Unit-tested, awaiting first live read | Same permission; read-only. Instagram gives the followers split for the whole account only, not per post |
 | Peer research: another Business or Creator account's public numbers and recent posts | ✅ Built | Instagram's official Business Discovery; read-only, nothing stored |
 | Reels, video stories, music, location and product tags | ❌ Not built | Reels need video hosting larger than this Worker keeps |
 | Edit, delete or reschedule after posting; comments and DMs | ❌ Not built | postline publishes and reads numbers; the rest needs more permissions |
@@ -238,7 +239,7 @@ Instagram tools (only when the deployment has an Instagram app set up; see [Inst
 | `ig_connect_account` | One-time link (15 min) to sign in to an Instagram Business or Creator account | No |
 | `ig_list_accounts` | Connected accounts and how long each sign-in lasts | No |
 | `ig_disconnect_account` | Removes postline's sign-in for one account | No |
-| `ig_post_insights` | Read-only: views, reach, saves, shares, likes, comments, profile visits and follows for the account's recent posts (including ones posted in the app); reads with the peer research sign-in first, which carries the insights permission, and shows Meta's reason if it refuses | No |
+| `ig_post_insights` | Read-only: views, reach, saves, shares, likes, comments, profile visits and follows for the account's recent posts (including ones posted in the app); for Reels, watch time and early skips; one line on views from followers and non-followers; reads with the peer research sign-in first, which carries the insights permission, and shows Meta's reason if it refuses | No |
 | `ig_draft_story` | Prepares a one-photo story (JPEG, 9:16 fills the screen); no caption, and the API can't add link stickers, polls or music, so words go on the image; returns a preview and a `draft_id`, published or scheduled with the same tools as posts | No |
 | `ig_draft_post` | Prepares a photo or 2–10 image carousel (JPEG) with caption, alt text and up to 3 Collab accounts; returns an exact preview, a caption check (hook length, hashtags, bait, links, alt text) and a `draft_id` | No |
 | `ig_publish_post` | Publishes an approved draft now | Yes |
@@ -492,6 +493,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together 
 - [x] **v1.5.2** — peer research on newer Meta apps through its own user-token sign-in (Dec 15, 2026)
 - [x] **v1.6** — Instagram photo stories, now or scheduled (Dec 15, 2026)
 - [x] **v1.7** — Instagram post insights: views, reach, saves, shares and more; verified live (Dec 16, 2026)
+- [x] **v1.8** — Reel numbers: watch time, early skips, and how many views come from people who don't follow yet (Dec 2026; awaiting first live read)
 - [x] **Instagram live check** — a carousel scheduled through Claude published on time (Dec 16, 2026)
 - [ ] **Instagram story live check** — publish or schedule a photo story
 

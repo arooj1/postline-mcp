@@ -495,6 +495,27 @@ export async function igListPosts(c: IgContext, input: In<"ig_list_posts">): Pro
 // ---------- Insights (read-only) ----------
 
 const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "likes", "comments", "total_interactions", "profile_visits", "follows"];
+/** Reels don't report profile visits or follows; they do report watch time and how many skipped in the first 3 seconds. */
+const REEL_METRICS = ["views", "reach", "saved", "shares", "likes", "comments", "total_interactions", "ig_reels_avg_watch_time", "ig_reels_video_view_total_time", "reels_skip_rate"];
+/** The account-level followers / non-followers line covers this many days (Instagram allows up to 30 per request). */
+const ACCOUNT_WINDOW_DAYS = 28;
+
+/**
+ * Meta's reference doesn't state the unit of the Reel watch-time metrics; in practice they come in
+ * milliseconds. A Reel can't average more than a few minutes, so a value above 600 is read as
+ * milliseconds and anything smaller as seconds.
+ */
+export function watchSeconds(avg: number | undefined, total: number | undefined): { avg?: number; total?: number } {
+	if (avg === undefined) return {};
+	const ms = avg > 600;
+	return { avg: ms ? avg / 1000 : avg, total: total === undefined ? undefined : ms ? total / 1000 : total };
+}
+
+function duration(seconds: number): string {
+	if (seconds < 90) return `${seconds.toFixed(1)} s`;
+	if (seconds < 5400) return `${(seconds / 60).toFixed(1)} min`;
+	return `${(seconds / 3600).toFixed(1)} h`;
+}
 
 /**
  * Numbers for the account's recent posts (any post, including ones made in the app). Reading
@@ -523,9 +544,10 @@ export async function igPostInsights(c: IgContext, input: In<"ig_post_insights">
 	const reasons = new Set<string>();
 	for (const m of media) {
 		let numbers: Record<string, number> | null = null;
+		const isReel = m.media_product_type === "REELS";
 		for (const t of insightTokens) {
 			try {
-				numbers = await client(t).mediaInsights(m.id, INSIGHT_METRICS);
+				numbers = await client(t).mediaInsights(m.id, isReel ? REEL_METRICS : INSIGHT_METRICS);
 				break;
 			} catch (err) {
 				// Keep Meta's reason (never the token) and try the next sign-in.
@@ -544,15 +566,40 @@ export async function igPostInsights(c: IgContext, input: In<"ig_post_insights">
 		const reach = numbers.reach ?? 0;
 		const keep = (numbers.saved ?? 0) + (numbers.shares ?? 0);
 		const rate = reach > 0 ? ` · saves+shares per 100 reached ${((keep / reach) * 100).toFixed(1)}` : "";
+		if (isReel) {
+			const w = watchSeconds(numbers.ig_reels_avg_watch_time, numbers.ig_reels_video_view_total_time);
+			const skip = numbers.reels_skip_rate;
+			// Instagram may send the skip rate as a share (0–1) or a percentage (0–100).
+			const skipText = skip === undefined ? "–" : `${(skip <= 1 ? skip * 100 : skip).toFixed(0)}%`;
+			lines.push(
+				`${head}\n  views ${n("views")} · reach ${n("reach")} · average watch ${w.avg === undefined ? "–" : duration(w.avg)} · total watch ${w.total === undefined ? "–" : duration(w.total)} · skipped in first 3 s ${skipText}\n  saves ${n("saved")} · shares ${n("shares")} · likes ${n("likes")} · comments ${n("comments")}${rate}`,
+			);
+			continue;
+		}
 		lines.push(
 			`${head}\n  views ${n("views")} · reach ${n("reach")} · saves ${n("saved")} · shares ${n("shares")} · likes ${n("likes")} · comments ${n("comments")} · profile visits ${n("profile_visits")} · follows ${n("follows")}${rate}`,
 		);
 	}
+
+	// Whole account: how many views came from people who don't follow yet. Left out if Instagram refuses.
+	const until = Math.floor((c.now?.() ?? new Date()).getTime() / 1000);
+	const since = until - ACCOUNT_WINDOW_DAYS * 86_400;
+	let split: { followers: number; nonFollowers: number } | null = null;
+	for (const t of insightTokens) {
+		split = await client(t).accountViewsByFollowType(account.igUserId, since, until);
+		if (split) break;
+	}
+	const splitTotal = split ? split.followers + split.nonFollowers : 0;
+	const splitLine =
+		split && splitTotal > 0
+			? `Whole account, last ${ACCOUNT_WINDOW_DAYS} days: ${splitTotal} views, ${split.nonFollowers} (${((split.nonFollowers / splitTotal) * 100).toFixed(0)}%) from people who don't follow yet and ${split.followers} from followers.`
+			: "";
 	return [
 		`Numbers for @${account.username}'s ${media.length} most recent post(s), newest first (read-only):`,
 		...lines,
 		"",
-		"Reach counts accounts that saw the post; views count every time it was shown. Instagram doesn't split followers from non-followers per post through the API. New posts take a day or two to settle.",
+		splitLine,
+		"Reach counts accounts that saw the post; views count every time it was shown. Instagram splits followers from non-followers for the whole account only, not per post. Average watch is how long people stayed on a Reel; compare it with the Reel's length. New posts take a day or two to settle.",
 		refused
 			? `Instagram refused insights for ${refused} post(s). Meta's reason: ${[...reasons].slice(0, 3).join(" | ") || "none given"}. For a business sign-in, the Facebook Login for Business configuration must include instagram_manage_insights; for Instagram Login, instagram_business_manage_insights.`
 			: "",

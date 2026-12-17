@@ -211,6 +211,42 @@ export class InstagramClient {
 		}
 	}
 
+	/**
+	 * Account-level views over a period, split into followers and non-followers (Instagram offers this
+	 * split for the whole account only, never per post). Returns null if Instagram refuses or the
+	 * answer has no split, so callers can leave the line out.
+	 */
+	async accountViewsByFollowType(igUserId: string, sinceSec: number, untilSec: number): Promise<{ followers: number; nonFollowers: number } | null> {
+		try {
+			const d = await this.call<{
+				data?: Array<{ total_value?: { breakdowns?: Array<{ results?: Array<{ dimension_values?: string[]; value?: number }> }> } }>;
+			}>(
+				"GET",
+				`${igUserId}/insights`,
+				{ metric: "views", period: "day", metric_type: "total_value", breakdown: "follow_type", since: String(sinceSec), until: String(untilSec) },
+				"read the account's views",
+			);
+			const results = d.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? [];
+			let followers = 0;
+			let nonFollowers = 0;
+			let seen = false;
+			for (const r of results) {
+				const key = (r.dimension_values?.[0] ?? "").toUpperCase();
+				if (typeof r.value !== "number") continue;
+				if (key === "FOLLOWER") {
+					followers += r.value;
+					seen = true;
+				} else if (key === "NON_FOLLOWER") {
+					nonFollowers += r.value;
+					seen = true;
+				}
+			}
+			return seen ? { followers, nonFollowers } : null;
+		} catch {
+			return null;
+		}
+	}
+
 	async permalink(mediaId: string): Promise<string | undefined> {
 		try {
 			const d = await this.call<{ permalink?: string }>("GET", mediaId, { fields: "permalink" }, "read the post link");
