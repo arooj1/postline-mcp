@@ -57,7 +57,7 @@ const unifiedConfigured = (env: Env) =>
 	!legacyIgConfigured(env) && !!(env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() && env.FACEBOOK_LOGIN_CONFIG_ID?.trim());
 const igConfigured = (env: Env) => legacyIgConfigured(env) || unifiedConfigured(env);
 
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -366,7 +366,7 @@ function createServer() {
 		{
 			title: "Instagram post numbers",
 			description:
-				"Read-only. Shows the numbers for the connected account's recent Instagram posts, including ones posted in the app: views, reach, saves, shares, likes, comments, profile visits, follows, and saves+shares per 100 reached. Use for weekly reviews and to compare posts.",
+				"Read-only. Shows the numbers for the connected account's recent Instagram posts, including ones posted in the app: views, reach, saves, shares, likes, comments, profile visits, follows, and saves+shares per 100 reached. For Reels: average and total watch time and the share of viewers who skipped in the first 3 seconds. Also one line for the whole account over the last 28 days: views from followers and from people who don't follow yet. Use for weekly reviews and to compare posts.",
 			inputSchema: igSchemas.ig_post_insights,
 			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
